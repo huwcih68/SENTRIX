@@ -1,4 +1,4 @@
-# Sổ tay SENTRIX 0.1
+# Sổ tay SENTRIX 0.2
 
 ## Không gian và dữ liệu
 
@@ -8,10 +8,10 @@ Mở bộ chọn cạnh logo. Chọn **Tạo không gian**, nhập tên duy nh�
 
 **Nhập tệp** cho phép chọn nhiều nguồn cùng lúc. Có thể kéo thả tệp vào cửa sổ. Tạm dừng áp dụng cho tệp chờ, tác vụ đang đọc tiếp tục tới khi xong hoặc hủy. Khi hủy, những tệp đã lưu vẫn còn. Nếu không thấy dữ liệu ở trang hiện tại, xem **Bằng chứng** hoặc **Lịch sử**. Không có phát hiện không đồng nghĩa với an toàn.
 
-- **Phân tích mạng** nhận .pcap, .pcapng và .cap. Mở một hàng để đọc số gói, giao thức, địa chỉ, luồng và số liệu theo giây. **Wi-Fi** hiển thị capture có metadata tương thích. Xem [phạm vi bộ đọc](../crates/sentrix-network/README.md).
+- **Phân tích mạng** nhận .pcap, .pcapng và .cap. Chọn gói để xem các lớp và HEX. Mở Đồ thị mạng để xem kết nối và biểu đồ theo tập đã lọc. [Cú pháp và thao tác bảng](QT_DESKTOP.md). **Wi-Fi** hiển thị capture có metadata tương thích. Xem [phạm vi bộ đọc](../crates/sentrix-network/README.md).
 - **Mối đe dọa** hiển thị phát hiện của các nguồn. Lọc mức độ rồi mở hàng để đọc dấu vết, nguồn và đề xuất. Trạng thái có Open, Investigating, Confirmed, False Positive, Resolved. Dùng nút **Quy tắc** để nhập từng tệp quy tắc hoặc gỡ quy tắc cuối. Phải nhập lại nguồn để áp dụng luật mới. [Cú pháp và giới hạn thực tế](../crates/sentrix-analysis/README.md).
 - **Kiểm tra cấu hình** dùng tên tệp và hậu tố, chẳng hạn sshd_config, .conf, iptables, compose.yaml và SBOM JSON. Không tự sửa hệ thống. **Điều tra số** có hash và kích thước. **Bằng chứng** hiển thị bản ghi đã lưu và cho phép xóa sau xác nhận, giữ nguyên tệp gốc.
-- **Kho tri thức** lập chỉ mục văn bản gồm PDF có lớp chữ, DOCX và tài liệu text. Nhấn Ctrl+K, nhập từ khóa rồi Enter. Tìm theo từ và xếp hạng cục bộ mặc định. Số sau # là số đoạn đã chia. Cùng nội dung nhập lại tạo ID và hash riêng để đối chiếu.
+- **Kho tri thức** lập chỉ mục văn bản gồm PDF có lớp chữ, DOCX và tài liệu text. Nhấn Ctrl+F, nhập từ khóa rồi Enter. Tìm theo từ và xếp hạng cục bộ mặc định. Số sau # là số đoạn đã chia. Cùng nội dung nhập lại tạo ID mới, giữ cùng hash nếu byte giống nhau.
 
 ## AI tùy chọn
 
@@ -26,18 +26,20 @@ Mở bộ chọn cạnh logo. Chọn **Tạo không gian**, nhập tên duy nh�
 
 Trang **Báo cáo** sử dụng tối đa 1.000 bản ghi gần nhất của workspace. Đổi ngôn ngữ giao diện để chọn ngôn ngữ tiêu đề báo cáo. Chọn tên tệp chưa có. PDF, DOCX, HTML, Markdown là bản trình bày. JSON và CSV dành cho xử lý dữ liệu. Xem [giới hạn PDF, DOCX, CSV](../crates/sentrix-reports/README.md).
 
-Mở **Cài đặt → Giới thiệu** để xem phiên bản và thông tin Slint.
+Cuối trang **Cài đặt** có phiên bản và loại renderer.
 
 ## Phím tắt có trong mã
 
 | Phím | Tác vụ |
 |---|---|
 | Ctrl+N, Ctrl+Shift+N | Hội thoại mới, không gian mới |
-| Ctrl+K hoặc Ctrl+F | Đặt con trỏ vào tìm kiếm kho tri thức |
+| Ctrl+K | Bảng lệnh, gõ # và số gói để đi đến gói |
+| Ctrl+F | Tìm ở kho tri thức hoặc đặt con trỏ vào bộ lọc khi xem gói |
+| Ctrl+W | Đóng tab đang mở |
 | Ctrl+B, Ctrl+J | Đổi sidebar, nhật ký dưới |
 | Ctrl+L, Ctrl+Enter | Mở ô chat, gửi |
 | Ctrl+O, Ctrl+, | Chọn tệp, cài đặt |
 | Ctrl+S | Lưu tùy chọn giao diện |
 | Esc, F11 | Đóng hộp thoại hoặc hủy, toàn màn hình |
 
-Một số widget có thể giữ sự kiện bàn phím khi đang nhập. Phím tắt chưa cho tùy chỉnh. Với máy ảo, đặt SLINT_BACKEND=winit-software trước khi mở nếu trình điều khiển đồ họa gặp vấn đề.
+Một số widget có thể giữ sự kiện bàn phím khi đang nhập. Phím tắt chưa cho tùy chỉnh. Với máy ảo, đặt QT_QUICK_BACKEND=software trước khi mở nếu trình điều khiển đồ họa gặp vấn đề.

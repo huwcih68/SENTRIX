@@ -5,10 +5,10 @@ pub struct Item(pub String, pub String, pub String, pub String);
 impl Item {
     pub fn row(self) -> Row {
         Row {
-            title: self.0.into(),
-            hint: self.1.into(),
-            tag: self.2.into(),
-            key: self.3.into(),
+            title: self.0,
+            hint: self.1,
+            tag: self.2,
+            key: self.3,
         }
     }
 }
@@ -31,8 +31,8 @@ pub fn chat_body(m: &[Message]) -> String {
 impl Controller {
     pub fn modal(&self, d: i32, title: String, body: String) {
         update(&self.ui, move |u| {
-            u.set_detail_title(title.into());
-            u.set_detail(body.into());
+            u.set_detail_title(title);
+            u.set_detail(body);
             u.set_dialog(d);
         });
     }
@@ -41,7 +41,7 @@ impl Controller {
     }
     pub fn notice(&self, text: impl Into<String>) {
         let s = text.into();
-        update(&self.ui, move |u| u.set_notice(s.into()));
+        update(&self.ui, move |u| u.set_notice(s));
     }
     pub async fn render_chat(&self) -> Result<()> {
         let threads = self.db.chats().await?;
@@ -66,8 +66,8 @@ impl Controller {
             .collect::<Vec<_>>();
         let body = chat_body(&self.db.messages(&self.chat).await?);
         update(&self.ui, move |u| {
-            u.set_chat_title(title.into());
-            u.set_conversation(body.into());
+            u.set_chat_title(title);
+            u.set_conversation(body);
             u.set_threads(model(list.into_iter().map(Item::row).collect()));
         });
         Ok(())
@@ -80,6 +80,26 @@ impl Controller {
         offset: usize,
     ) -> Result<()> {
         let records = &self.records;
+        if page == 13 {
+            let mut budget = 48;
+            let mut graph = Vec::new();
+            for r in records.iter().take(48) {
+                let findings = r
+                    .findings
+                    .iter()
+                    .take(budget)
+                    .map(|f| {
+                        json!({
+                            "id": f.id, "title": f.title, "severity": f.severity, "status": f.status
+                        })
+                    })
+                    .collect::<Vec<_>>();
+                budget -= findings.len();
+                graph.push(json!({"id":r.id, "name":r.name, "hash":r.sha256, "created":r.created, "findings":findings}));
+            }
+            graph.sort_by(|a, b| a["created"].as_str().cmp(&b["created"].as_str()));
+            update(&self.ui, |u| u.set_relations(graph));
+        }
         let mut counts = [0u64; 10];
         counts[0] = records.len() as u64;
         counts[3] = self.db.usage().await? as u64;
@@ -120,7 +140,7 @@ impl Controller {
                     } else {
                         format!(
                             "{}  ·  {}",
-                            &r.created[..10.min(r.created.len())],
+                            r.created.chars().take(10).collect::<String>(),
                             r.summary
                         )
                     },
@@ -149,7 +169,7 @@ impl Controller {
         if page == 11 {
             for (i, e) in events.iter().enumerate() {
                 rows.push(Item(
-                    e.clone(),
+                    traffic::mask(e),
                     "UTC".into(),
                     String::new(),
                     format!("e:{i}"),
@@ -173,8 +193,17 @@ impl Controller {
                 ));
             }
         }
+        if page != 8 && !query.trim().is_empty() {
+            let term = query.trim().to_lowercase();
+            rows.retain(|i| {
+                [&i.0, &i.1, &i.2]
+                    .iter()
+                    .any(|s| s.to_lowercase().contains(&term))
+            });
+        }
         let total = rows.len();
         let offset = if offset >= total { 0 } else { offset };
+        let activity_log = events.iter().map(|e| traffic::mask(e)).collect::<Vec<_>>();
         let log = events
             .iter()
             .take(10)
@@ -195,11 +224,11 @@ impl Controller {
             .join("\n\n");
         let vis = rows.into_iter().skip(offset).take(25).collect::<Vec<_>>();
         update(&self.ui, move |u| {
-            u.set_counts(model(
-                counts.into_iter().map(|v| v.to_string().into()).collect(),
-            ));
-            u.set_log(log.into());
-            if u.get_page() == page {
+            u.set_counts(model(counts.into_iter().map(|v| v.to_string()).collect()));
+            u.set_log(traffic::mask(&log));
+            u.set_activity_log(activity_log);
+            {
+                u.set_for_page(page);
                 u.set_rows(model(vis.into_iter().map(Item::row).collect()));
                 u.set_total(total as i32);
                 u.set_offset(offset as i32);
@@ -253,6 +282,9 @@ impl Controller {
                         f.severity, f.title, f.status, f.evidence, f.remediation
                     ));
                 }
+                update(&self.ui, |u| {
+                    u.set_capture_record(matches!(r.category.as_str(), "Network" | "Wireless"))
+                });
                 self.modal(4, r.name.clone(), body);
             }
             "f" => {
@@ -264,7 +296,7 @@ impl Controller {
                 self.doc = r.id.clone();
                 self.finding = f.id.clone();
                 let status = f.status.clone();
-                update(&self.ui, move |u| u.set_current_status(status.into()));
+                update(&self.ui, move |u| u.set_current_status(status));
                 self.modal(
                     5,
                     f.title.clone(),
@@ -295,7 +327,7 @@ impl Controller {
                 self.modal(
                     11,
                     "History".into(),
-                    events.get(k.parse::<usize>()?).context("Event")?.clone(),
+                    traffic::mask(events.get(k.parse::<usize>()?).context("Event")?),
                 );
             }
             _ => anyhow::bail!("Unknown selection"),

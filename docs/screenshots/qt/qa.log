@@ -1,0 +1,52 @@
+qt.scenegraph.general: Creating QRhi with backend D3D11 for window 0x2271a6aadf0 (wflags 0xE801)
+qt.rhi.general: Adapter 0: 'Intel(R) Iris(R) Xe Graphics' (vendor 0x8086 device 0xA7A1 flags 0x0)
+qt.rhi.general:   using this adapter
+qml: capture 0 rows 640 frame 1 true
+qml: capture 1 rows 640 frame 1 true
+qml: capture 2 rows 640 frame 1 true
+qml: capture 3 rows 640 frame 1 true
+qml: capture 4 rows 640 frame 1 true
+qml: capture 5 rows 640 frame 1 true
+qml: capture 6 rows 640 frame 1 true
+qml: capture 7 rows 640 frame 1 true
+qml: capture 8 rows 640 frame 1 true
+qml: capture 9 rows 640 frame 1 true
+qml: capture 10 rows 640 frame 1 true
+qml: capture 11 rows 640 frame 1 true
+qml: capture 12 rows 640 frame 1 true
+qml: capture 13 rows 640 frame 1 true
+qml: capture 14 rows 640 frame 1 true
+qml: capture 15 rows 640 frame 1 true
+qml: capture 16 rows 640 frame 1 true
+qml: capture 17 rows 640 frame 1 true
+qml: capture 18 rows 640 frame 1 true
+qml: capture 19 rows 640 frame 1 true
+qml: scroll rows 257 ms 17.64392083333333 p50 16.7104 p95 27.2793 max 32.934400000000004
+qml: capture 20 rows 257 frame 2 true
+qml: capture 21 rows 127 frame 3 true
+qt.scenegraph.general: Creating QRhi with backend D3D11 for window 0x2271aa89400 (wflags 0x1)
+qt.rhi.general: Adapter 0: 'Intel(R) Iris(R) Xe Graphics' (vendor 0x8086 device 0xA7A1 flags 0x0)
+qt.rhi.general:   using this adapter
+qml: float 22 true
+qml: capture 22 rows 640 frame 3 true
+qt.scenegraph.general: Creating QRhi with backend D3D11 for window 0x2271aa87900 (wflags 0x1)
+qt.rhi.general: Adapter 0: 'Intel(R) Iris(R) Xe Graphics' (vendor 0x8086 device 0xA7A1 flags 0x0)
+qt.rhi.general:   using this adapter
+qml: float 23 true
+qml: capture 23 rows 640 frame 3 true
+qml: capture 24 rows 640 frame 3 true
+qml: capture 25 rows 0 frame 0 true
+qml: isolation QA isolated 0 0 0
+qml: capture 26 rows 0 frame 0 true
+qml: capture 27 rows 0 frame 0 true
+qml: capture 28 rows 0 frame 0 true
+qml: capture 29 rows 0 frame 0 true
+qml: trace 18 0 145 selected 145
+qml: capture 30 rows 0 frame 0 true
+qml: capture 31 rows 640 frame 1 true
+qml: capture 32 rows 640 frame 1 true
+qml: capture 33 rows 640 frame 1 true
+qml: capture 34 rows 640 frame 1 true
+qml: capture 35 rows 640 frame 1 true
+qml: byte36 Destination port 36 2
+qml: capture 36 rows 640 frame 1 true

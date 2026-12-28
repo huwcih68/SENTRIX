@@ -27,6 +27,8 @@ pub struct Provider {
     pub retries: u8,
     pub streaming: bool,
     pub token_budget: u32,
+    pub requests_per_minute: u32,
+    pub usd_per_million: Option<[f64; 2]>,
 }
 
 impl std::fmt::Debug for Provider {
@@ -59,9 +61,9 @@ impl Default for Provider {
 impl Provider {
     pub fn preset(kind: &str) -> Self {
         let (base, model) = match kind {
-            "Ollama" => ("http://127.0.0.1:11434/v1", "llama3.2"),
+            "Ollama" => ("http://127.0.0.1:11434/v1", ""),
             "LM Studio" => ("http://127.0.0.1:1234/v1", ""),
-            "OpenAI" => ("https://api.openai.com/v1", "gpt-4.1-mini"),
+            "OpenAI" => ("https://api.openai.com/v1", ""),
             "Anthropic" => ("https://api.anthropic.com/v1", ""),
             "Gemini" => ("https://generativelanguage.googleapis.com/v1beta", ""),
             "DeepSeek" => ("https://api.deepseek.com/v1", ""),
@@ -78,9 +80,15 @@ impl Provider {
             retries: 1,
             streaming: true,
             token_budget: 8192,
+            requests_per_minute: 0,
+            usd_per_million: None,
         }
     }
 
+    pub fn estimate_usd(&self, usage: Usage) -> Option<f64> {
+        self.usd_per_million
+            .map(|[i, o]| (i * usage.input as f64 + o * usage.output as f64) / 1_000_000.0)
+    }
     fn endpoint(&self) -> Result<Url> {
         let raw = &self.base_url;
         ensure!(
@@ -110,6 +118,13 @@ impl Provider {
     /// Model selection can occur after listing the endpoint's models.
     pub fn validate(&self) -> Result<()> {
         self.endpoint()?;
+        ensure!(
+            self.requests_per_minute <= 6000
+                && self
+                    .usd_per_million
+                    .is_none_or(|rates| rates.iter().all(|r| (0.0..=1_000_000.0).contains(r))),
+            "Invalid provider pricing or request limit"
+        );
         ensure!(
             matches!(
                 self.kind.as_str(),

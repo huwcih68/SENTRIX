@@ -45,7 +45,13 @@ fn check(cancelled: &AtomicBool) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn scan(mut input: impl Read, cancelled: &AtomicBool) -> Result<Stats> {
+pub(crate) type Visitor<'a> = dyn FnMut(u64, u16, Option<i128>, u32, &[u8]) + 'a;
+
+pub(crate) fn scan(
+    mut input: impl Read,
+    cancelled: &AtomicBool,
+    visit: &mut Visitor<'_>,
+) -> Result<Stats> {
     check(cancelled)?;
     let mut header = [0; 24];
     input
@@ -54,7 +60,7 @@ pub(crate) fn scan(mut input: impl Read, cancelled: &AtomicBool) -> Result<Stats
     let mut stats = Stats::default();
     if header[..4] == SHB {
         stats.format = "PCAPNG";
-        ng(input, cancelled, &mut stats)?;
+        ng(input, cancelled, &mut stats, visit)?;
     } else {
         stats.format = "PCAP";
         input
@@ -69,6 +75,7 @@ pub(crate) fn scan(mut input: impl Read, cancelled: &AtomicBool) -> Result<Stats
         let big = h.is_bigendian();
         let mut data = Vec::new();
         let mut frame = [0; 16];
+        let mut pos = 24u64;
         while next_prefix(&mut input, &mut frame)? {
             check(cancelled)?;
             let sec = number(big, &frame);
@@ -90,6 +97,14 @@ pub(crate) fn scan(mut input: impl Read, cancelled: &AtomicBool) -> Result<Stats
             input
                 .read_exact(&mut data)
                 .with_context(|| format!("Truncated PCAP record #{}", stats.n + 1))?;
+            visit(
+                pos + 16,
+                h.network.0 as u16,
+                Some(sec as i128 * 1_000_000_000 + frac as i128 * (1_000_000_000 / ticks) as i128),
+                orig,
+                &data,
+            );
+            pos += 16 + cap as u64;
             stats.packet(h.network.0 as u16, Some(sec.into()), &data, cap < orig)?;
         }
     }
@@ -97,7 +112,13 @@ pub(crate) fn scan(mut input: impl Read, cancelled: &AtomicBool) -> Result<Stats
     Ok(stats)
 }
 
-fn ng(mut input: impl Read, cancelled: &AtomicBool, stats: &mut Stats) -> Result<()> {
+fn ng(
+    mut input: impl Read,
+    cancelled: &AtomicBool,
+    stats: &mut Stats,
+    visit: &mut Visitor<'_>,
+) -> Result<()> {
+    let mut pos = 0u64;
     let mut prefix = [0; 12];
     prefix[..4].copy_from_slice(&SHB);
     input
@@ -186,6 +207,9 @@ fn ng(mut input: impl Read, cancelled: &AtomicBool, stats: &mut Stats) -> Result
                     let ts = i64::try_from(ticks / i.units)?
                         .checked_add(i.offset)
                         .context("PCAPNG time overflow")?;
+                    let nanos = ts as i128 * 1_000_000_000
+                        + (ticks % i.units) as i128 * 1_000_000_000 / i.units as i128;
+                    visit(pos + 28, i.link, Some(nanos), p.origlen, p.packet_data());
                     stats.packet(i.link, Some(ts), p.packet_data(), p.caplen < p.origlen)?;
                 }
                 Block::SimplePacket(p) => {
@@ -199,11 +223,13 @@ fn ng(mut input: impl Read, cancelled: &AtomicBool, stats: &mut Stats) -> Result
                         cap <= LIMIT && p.data.len() == cap.next_multiple_of(4),
                         "Invalid simple packet length"
                     );
+                    visit(pos + 12, i.link, None, p.origlen, &p.data[..cap]);
                     stats.packet(i.link, None, &p.data[..cap], cap < p.origlen as usize)?;
                 }
                 _ => {}
             }
         }
+        pos += len as u64;
         if !next_prefix(&mut input, &mut prefix)? {
             break;
         }

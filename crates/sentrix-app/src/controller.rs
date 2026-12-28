@@ -3,6 +3,8 @@ use crate::view::{Item, chat_body};
 use std::io::Write;
 use tokio::task::spawn_blocking;
 struct Pending {
+    agent: String,
+    user_text: String,
     provider: Provider,
     question: String,
     role: usize,
@@ -14,7 +16,8 @@ pub struct Controller {
     path: PathBuf,
     config: Config,
     pub db: Store,
-    pub ui: slint::Weak<App>,
+    pub packets: packets::Workspace,
+    pub ui: Ui,
     pub cancel: Arc<AtomicBool>,
     pub pause: Arc<AtomicBool>,
     pub semantic: Option<String>,
@@ -26,8 +29,9 @@ pub struct Controller {
     pub provider: Provider,
     offline: bool,
     pending: Option<Pending>,
+    visited: std::collections::HashSet<String>,
 }
-async fn save_as(name: String, bytes: Vec<u8>) -> Result<bool> {
+pub(crate) async fn save_as(name: String, bytes: Vec<u8>) -> Result<bool> {
     let Some(file) = rfd::AsyncFileDialog::new()
         .set_file_name(name)
         .save_file()
@@ -58,21 +62,19 @@ fn valid_name(name: &str) -> Result<String> {
     Ok(name.into())
 }
 impl Controller {
-    pub async fn load(
-        path: PathBuf,
-        ui: slint::Weak<App>,
-        cancel: Arc<AtomicBool>,
-    ) -> Result<Self> {
+    pub async fn load(path: PathBuf, ui: Ui, cancel: Arc<AtomicBool>) -> Result<Self> {
         let config = match tokio::fs::read_to_string(path.join("settings.toml")).await {
             Ok(text) => toml::from_str::<Config>(&text)?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Config::default(),
             Err(e) => return Err(e.into()),
         };
         let db = Store::open(&path, &config.active).await?;
+
         let mut s = Self {
             path,
             config,
             db,
+            packets: Default::default(),
             ui,
             cancel,
             pause: Arc::new(AtomicBool::new(false)),
@@ -85,6 +87,7 @@ impl Controller {
             provider: Provider::default(),
             offline: true,
             pending: None,
+            visited: Default::default(),
         };
         s.activate().await?;
         Ok(s)
@@ -101,7 +104,22 @@ impl Controller {
         })
         .await?
     }
+    async fn agent_history(&self) -> Result<Vec<Value>> {
+        Ok(self
+            .db
+            .pref("agent_runs")
+            .await?
+            .map(|v| serde_json::from_str(&v))
+            .transpose()?
+            .unwrap_or_default())
+    }
     async fn activate(&mut self) -> Result<()> {
+        // Never interrupt a review when switching back during this process.
+        if !self.visited.contains(&self.config.active) {
+            self.db.review_recover().await?;
+            self.visited.insert(self.config.active.clone());
+        }
+        self.packets.clear(&self.ui);
         self.doc.clear();
         self.finding.clear();
         self.results.clear();
@@ -124,6 +142,7 @@ impl Controller {
             .map(|t| t.0.clone())
             .unwrap_or_default();
         let memory = self.db.pref("memory").await?.unwrap_or_default();
+        let journal = self.agent_history().await?;
         let cfg = self.config.clone();
         let space = cfg
             .spaces
@@ -136,13 +155,16 @@ impl Controller {
         let offline = self.offline;
         self.persist().await?;
         update(&self.ui, move |u| {
+            u.set_agent_runs(journal);
+            u.set_usage(String::new());
+            u.set_related(vec![]);
             u.set_vi(cfg.vi);
             u.set_light(cfg.light);
             u.set_slim(cfg.slim);
             u.set_motion(cfg.motion);
             u.set_panel(cfg.panel);
             u.set_bottom(cfg.bottom);
-            u.set_workspace(space.into());
+            u.set_workspace(space);
             u.set_workspace_count(cfg.spaces.len() as i32);
             u.set_spaces(model(
                 cfg.spaces
@@ -163,9 +185,9 @@ impl Controller {
                     .collect(),
             ));
             u.set_offline(offline);
-            show_provider(&u, &p);
-            u.set_model(format!("{}  ·  {}", p.kind, p.model).into());
-            u.set_memory(memory.into());
+            show_provider(u, &p);
+            u.set_model(format!("{}  ·  {}", p.kind, p.model));
+            u.set_memory(memory);
             u.set_query("".into());
             u.set_question("".into());
             u.set_draft("".into());
@@ -184,6 +206,7 @@ impl Controller {
             u.set_activity(if cfg.vi { "Đang chờ" } else { "Idle" }.into());
         });
         self.sync_profiles().await?;
+        self.refresh_tasks("").await?;
         self.semantic = None;
         update(&self.ui, |u| {
             u.set_semantic(false);
@@ -195,6 +218,16 @@ impl Controller {
         });
         self.render_chat().await?;
         self.render(0, "All", "", 0).await
+    }
+    pub fn finding_links(r: &Record) -> Vec<Value> {
+        let re = regex::Regex::new(r"(?i)\b(?:packets?|frames?)\s*#?(\d+)").unwrap();
+        r.findings
+            .iter()
+            .filter_map(|f| {
+                let n = re.captures(&f.evidence)?[1].parse::<usize>().ok()?;
+                Some(json!({"no":n,"title":f.title,"id":f.id}))
+            })
+            .collect()
     }
     async fn rules(&self) -> Result<()> {
         let rules = self.db.rules().await?;
@@ -230,8 +263,10 @@ impl Controller {
         self.provider = p.clone();
         self.offline = c.offline;
         self.persist().await?;
+        self.sync_profiles().await?;
+        update(&self.ui, |u| u.set_role(c.role.clone()));
         update(&self.ui, move |u| {
-            u.set_model(format!("{}  ·  {}", p.kind, p.model).into());
+            u.set_model(format!("{}  ·  {}", p.kind, p.model));
         });
         self.notice(if c.vi {
             "Đã lưu cài đặt"
@@ -243,7 +278,7 @@ impl Controller {
             let models = sentrix_llm::models(&self.provider).await?;
             let text = models.join("\n");
             update(&self.ui, move |u| {
-                u.set_models(text.into());
+                u.set_models(text);
             });
             self.notice(format!("{} models", models.len()));
         }
@@ -261,7 +296,7 @@ impl Controller {
     async fn prepare(&mut self, c: &Command) -> Result<()> {
         ensure!(!self.offline && !c.offline, "Offline · Kiểm tra cài đặt AI");
         let mut history = self.db.messages(&self.chat).await?;
-        let question = if c.op == "retry" {
+        let question = if matches!(c.op.as_str(), "retry" | "fallback") {
             let idx = history
                 .iter()
                 .rposition(|m| m.role == "user")
@@ -277,6 +312,7 @@ impl Controller {
             "Question length"
         );
         let mut provider = self.provider.clone();
+        let user_text = question.clone();
         let mut question = question;
         let role = if let Some(i) = agents::ROLES.iter().position(|r| r.0 == c.role) {
             i
@@ -287,14 +323,34 @@ impl Controller {
                 .into_iter()
                 .find(|p| p.name == c.role)
                 .context("Agent")?;
+            provider = self.resolve_profile(&profile).await?;
             if !profile.model.is_empty() {
                 provider.model = profile.model;
+            }
+            if !profile.options.memory.is_empty() {
+                question = format!(
+                    "User-provided agent notes: {}\n\n{}",
+                    profile.options.memory, question
+                );
             }
             if !profile.instructions.is_empty() {
                 question = format!("User preferences: {}\n\n{}", profile.instructions, question);
             }
             profile.role
         };
+        if c.op == "fallback" {
+            let config = self
+                .db
+                .pref(&format!("provider:{}", c.arg))
+                .await?
+                .context("Save fallback in Settings first")?;
+            provider = serde_json::from_str(&config)?;
+            provider.validate()?;
+        }
+        ensure!(
+            !provider.model.trim().is_empty(),
+            "Select a model in Settings"
+        );
         let snippets = if c.rag {
             self.retrieve(&question)
                 .await?
@@ -306,6 +362,8 @@ impl Controller {
             vec![]
         };
         let pending = Pending {
+            agent: c.role.clone(),
+            user_text,
             provider: provider.clone(),
             question,
             role,
@@ -313,10 +371,10 @@ impl Controller {
             history,
             chat: self.chat.clone(),
         };
-        if !self.provider.is_local() || c.rag {
+        if !provider.is_local() || c.rag || c.op == "fallback" {
             let mut preview = format!(
                 "{}  ·  {}\n{}\n\n{}\n\n{}\n\n{}",
-                self.provider.kind,
+                provider.kind,
                 provider.model,
                 provider.base_url,
                 if c.vi {
@@ -351,16 +409,17 @@ impl Controller {
         if self.chat.is_empty() {
             self.chat = self
                 .db
-                .new_chat(&req.question.chars().take(36).collect::<String>())
+                .new_chat(&req.user_text.chars().take(36).collect::<String>())
                 .await?;
         }
-        self.db.push(&self.chat, "user", &req.question, 0).await?;
+        self.db.push(&self.chat, "user", &req.user_text, 0).await?;
         self.render_chat().await?;
         let base = chat_body(&self.db.messages(&self.chat).await?);
         let mut streamed = String::new();
         let mut last = std::time::Instant::now();
         let ui = self.ui.clone();
         let mut events = vec![];
+        let started = std::time::Instant::now();
         let result = agents::run(
             agents::Request {
                 provider: &req.provider,
@@ -374,9 +433,9 @@ impl Controller {
                 let text = format!("{} · {:?} · {}", event.role, event.status, event.detail);
                 events.push(text.clone());
                 update(&ui, move |u| {
-                    u.set_flow(text.clone().into());
-                    u.set_activity(text.clone().into());
-                    u.set_notice(text.into());
+                    u.set_flow(text.clone());
+                    u.set_activity(text.clone());
+                    u.set_notice(text);
                 });
             },
             |s| {
@@ -384,11 +443,21 @@ impl Controller {
                 if last.elapsed() >= Duration::from_millis(75) {
                     last = std::time::Instant::now();
                     let body = format!("{base}\n\nSENTRIX · AI\n{streamed}");
-                    update(&ui, move |u| u.set_conversation(body.into()));
+                    update(&ui, move |u| u.set_conversation(body));
                 }
             },
         )
         .await;
+        let usage = result.as_ref().ok().map(|(_, u)| *u);
+        let event = json!({"at":sentrix_core::now(),"agent":req.agent,"provider":req.provider.kind,"model":req.provider.model,"ok":result.is_ok(),
+            "ms":started.elapsed().as_millis(),"usage":usage,"usd":usage.and_then(|u|req.provider.estimate_usd(u))});
+        let mut journal = self.agent_history().await?;
+        journal.insert(0, event);
+        journal.truncate(200);
+        self.db
+            .set("agent_runs", &serde_json::to_string(&journal)?)
+            .await?;
+        update(&self.ui, |u| u.set_agent_runs(journal));
         for e in events {
             self.db.log(&e).await?;
         }
@@ -417,6 +486,20 @@ impl Controller {
             u.set_question("".into());
             u.set_rag(false);
         });
+        let mut usage_text = format!(
+            "{} · {} · {} in / {} out",
+            req.provider.kind, req.provider.model, usage.input, usage.output
+        );
+        if let Some(usd) = req.provider.estimate_usd(usage) {
+            usage_text.push_str(&format!(" · ≈ {usd:.6} USD"));
+        }
+        self.db
+            .log(&format!(
+                "{} · {} in / {} out",
+                req.provider.kind, usage.input, usage.output
+            ))
+            .await?;
+        update(&self.ui, |u| u.set_usage(usage_text));
         self.notice(format!(
             "{}{} tokens",
             if usage.estimated { "≈" } else { "" },
@@ -439,7 +522,7 @@ impl Controller {
                 let Some(path) = queue.next() else { break };
                 let stop = self.cancel.clone();
                 let rules = rules.clone();
-                workers.spawn_blocking(move || ingest::inspect(&path, &stop, &rules));
+                workers.spawn_blocking(move || packets::index(path, &stop, &rules));
             }
             if workers.is_empty() {
                 if queue.len() == 0 || self.cancel.load(Ordering::Relaxed) {
@@ -455,12 +538,17 @@ impl Controller {
             }
 
             update(&self.ui, move |u| {
-                u.set_activity(format!("{} / {}  ·  Analysis", idx + 1, count).into())
+                u.set_activity(format!("{} / {}  ·  Analysis", idx + 1, count))
             });
 
             match result {
-                Ok((r, text)) => {
+                Ok((r, text, capture)) => {
                     self.db.save(&r, &text, &self.cancel).await?;
+                    if let Some(capture) = capture {
+                        let links = Self::finding_links(&r);
+                        update(&self.ui, |u| u.set_related(links));
+                        self.packets.load(capture, &self.ui, &self.cancel).await?;
+                    }
                     good += 1;
                 }
                 Err(_) => {
@@ -506,11 +594,33 @@ impl Controller {
         self.config.panel = c.panel;
         self.config.motion = c.motion;
         self.config.bottom = c.bottom;
-        if c.op != "approve" {
+        if !matches!(c.op.as_str(), "approve" | "review" | "live-log") {
             self.pending = None;
         }
         let arg = c.arg.as_str();
         match c.op.as_str() {
+            "reopen-capture" => return self.reopen_capture().await,
+            "trace-source" => return self.trace_source().await,
+            "live-log" => {
+                let events = self
+                    .db
+                    .events()
+                    .await?
+                    .iter()
+                    .map(|e| traffic::mask(e))
+                    .collect();
+                update(&self.ui, |u| u.set_activity_log(events));
+                return Ok(());
+            }
+            "review" => return self.review_command(c).await,
+            "log-export" => {
+                ensure!(arg.len() <= 2_000_000, "Log too large");
+                save_as("sentrix.log".into(), traffic::mask(arg).into_bytes()).await?;
+                return Ok(());
+            }
+            "packet" | "filter-packets" | "packet-export" | "packet-copy" | "close-capture" => {
+                return self.packets.handle(c, &self.ui, &self.cancel).await;
+            }
             "profile" | "delete-profile" => self.edit_profile(c).await?,
             "embed" => {
                 self.close();
@@ -530,7 +640,7 @@ impl Controller {
                     .map(|v| serde_json::from_str(&v))
                     .transpose()?
                     .unwrap_or_else(|| Provider::preset(arg));
-                update(&self.ui, move |u| show_provider(&u, &p));
+                update(&self.ui, move |u| show_provider(u, &p));
                 return Ok(());
             }
             "del-key" => {
@@ -605,7 +715,7 @@ impl Controller {
                 self.close();
                 self.render_chat().await?;
             }
-            "send" | "retry" => self.prepare(c).await?,
+            "send" | "retry" | "fallback" => self.prepare(c).await?,
             "approve" => {
                 self.close();
                 let req = self.pending.take().context("Approval expired")?;
@@ -623,6 +733,9 @@ impl Controller {
             }
             "remove" => {
                 self.db.remove(&self.doc).await?;
+                if self.packets.document() == Some(&self.doc) {
+                    self.packets.clear(&self.ui);
+                }
                 self.records = self.db.records().await?;
                 self.results.clear();
                 self.close();
@@ -646,7 +759,9 @@ impl Controller {
                 return self.rules().await;
             }
             "drop" => {
-                self.import(vec![PathBuf::from(arg)], c.vi).await?;
+                let names: Vec<String> = serde_json::from_str(arg)?;
+                self.import(names.into_iter().map(PathBuf::from).collect(), c.vi)
+                    .await?;
             }
             "import" => {
                 if let Some(files) = rfd::AsyncFileDialog::new().pick_files().await {

@@ -1,3 +1,5 @@
+> Tài liệu lịch sử của 0.1. Xem [bản Qt 0.2](QT_DESKTOP.md) và [đối chiếu ARTEX](ARTEX_REFERENCE_ANALYSIS.md) cho tình trạng hiện tại.
+
 # Lộ trình sau 0.1
 
 | Ưu tiên | Phần còn thiếu | Điều kiện nghiệm thu |

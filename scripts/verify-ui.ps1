@@ -1,23 +1,31 @@
-param([string]$Binary="target/debug/sentrix-app.exe")
+[CmdletBinding()]
+param([string]$Binary="target/debug/sentrix-app.exe",[switch]$Matrix,[switch]$Software)
 $ErrorActionPreference = 'Stop'
-$root = (Resolve-Path "$PSScriptRoot/..").Path
-$env:SENTRIX_DATA_DIR = Join-Path $root (".local/uitest-" + [guid]::NewGuid())
-$env:SLINT_BACKEND = 'winit-software'
-$env:SENTRIX_SCREENSHOTS = "$root/docs/screenshots"
-$case = New-Item -ItemType Directory -Path "$env:SENTRIX_DATA_DIR/input" -Force
-# Explicitly isolated fixtures. No adapter or network access.
-[IO.File]::WriteAllText("$case/sshd_config", "PermitRootLogin yes" + [Environment]::NewLine + "PasswordAuthentication yes")
-[IO.File]::WriteAllText("$case/test.eve", '{"event_type":"alert","timestamp":"2026-01-01T00:00:00Z","src_ip":"192.0.2.4","alert":{"signature":"SENTRIX test fixture","severity":2}}')
-$hex = 'D4C3B2A1020004000000000000000000FFFF00000100000001000000000000002A0000002A00000000112233445566778899AABB08004500001C0001000040110000C0000201C000020204D2003500080000'
-[byte[]]$data = for ($i=0;$i -lt $hex.Length;$i+=2) { [Convert]::ToByte($hex.Substring($i,2),16) }
-[IO.File]::WriteAllBytes("$case/test.pcap", $data)
-$env:SENTRIX_TEST_IMPORT = "$case/sshd_config;$case/test.eve;$case/test.pcap;$root/docs/RESEARCH.md"
-& $Binary
-if ($LASTEXITCODE -ne 0) { throw 'Native UI failed' }
-Start-Sleep -Seconds 3
-0..21 | ForEach-Object {
-    $file = Get-Item ("$env:SENTRIX_SCREENSHOTS/page-{0:D2}.png" -f $_)
-    if ($file.Length -lt 5000) { throw "Invalid snapshot $file" }
-}
-Write-Output "UI data: $env:SENTRIX_DATA_DIR"
-
+. "$PSScriptRoot/env.ps1"
+Push-Location $root
+try {
+    $env:SENTRIX_DATA_DIR = Join-Path $root (".local/uitest-" + [guid]::NewGuid())
+    $env:SENTRIX_SCREENSHOTS = "$env:SENTRIX_DATA_DIR/shots"
+    $inputDir = "$env:SENTRIX_DATA_DIR/input"
+    python scripts/qt-fixtures.py $inputDir
+    if ($LASTEXITCODE) {throw 'Could not generate test data'}
+    $env:SENTRIX_TEST_IMPORT = "$inputDir/session.pcap;$inputDir/test.eve;$inputDir/sshd_config;$root/docs/RESEARCH.md"
+    $env:QT_FORCE_STDERR_LOGGING = 1
+    $env:QSG_INFO = 1
+    $env:SENTRIX_QA_SIZE = ''
+    if ($Software) { $env:QT_QUICK_BACKEND = 'software' }
+    Write-Output "Profile $env:SENTRIX_DATA_DIR"
+    python -c "import sys,subprocess,pathlib; p=subprocess.run([sys.argv[1]],capture_output=True,timeout=420); pathlib.Path(sys.argv[2]).write_bytes(p.stderr);sys.exit(p.returncode)" $Binary "$env:SENTRIX_DATA_DIR/qt.log"
+    if ($LASTEXITCODE) {throw 'Native Qt run failed. Check qt.log'}
+    $log = Get-Content -LiteralPath "$env:SENTRIX_DATA_DIR/qt.log" -Raw
+    foreach ($pattern in @('capture 20 rows 257 frame 2 true','capture 21 rows 127 frame 3 true','float 22 true','float 23 true','isolation QA isolated 0 0 0','trace 18 0 145 selected 145','byte36 Destination port 36 2','capture 36 rows 640 frame 1 true')) {
+        if (!$log.Contains($pattern)) {throw "Expected $pattern"}
+    }
+    if ($log -match 'qrc:/ui/|file:///.*\.qml:|ReferenceError|TypeError|failed to load component') {throw 'Review QML errors in qt.log'}
+    if ((Get-ChildItem -LiteralPath $env:SENTRIX_SCREENSHOTS -Filter '*.png').Count -ne 39) {throw 'Missing screenshots'}
+    Write-Output "Passed. Screenshots $env:SENTRIX_SCREENSHOTS"
+    if ($Matrix) {
+        python scripts/verify-qt.py
+        if ($LASTEXITCODE) {throw 'Scaling matrix failed'}
+    }
+} finally { Pop-Location }

@@ -52,6 +52,14 @@ pub fn load_rules(rows: &[(String, String)]) -> Result<RuleSet> {
     Ok(r)
 }
 pub fn inspect(path: &Path, cancel: &AtomicBool, rules: &RuleSet) -> Result<(Record, String)> {
+    inspect_with_frames(path, cancel, rules, |_, _, _, _, _| {})
+}
+pub fn inspect_with_frames(
+    path: &Path,
+    cancel: &AtomicBool,
+    rules: &RuleSet,
+    visit: impl FnMut(u64, u16, Option<i128>, u32, &[u8]),
+) -> Result<(Record, String)> {
     let start = Instant::now();
     ensure!(path.symlink_metadata()?.is_file(), InputError::Path);
     let file = File::open(path)?;
@@ -98,7 +106,7 @@ pub fn inspect(path: &Path, cancel: &AtomicBool, rules: &RuleSet) -> Result<(Rec
             }
         };
     let (category, summary, details, text) = if capture {
-        let a = sentrix_network::analyze_reader(&mut input, cancel)?;
+        let a = sentrix_network::analyze_with_frames(&mut input, cancel, visit)?;
         std::io::copy(&mut input, &mut std::io::sink())?;
         let wireless = a
             .details

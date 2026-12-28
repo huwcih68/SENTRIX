@@ -2,6 +2,7 @@
 pub mod agents;
 pub mod db;
 pub mod ingest;
+pub mod review;
 mod semantic;
 pub use db::Store;
 use serde::{Deserialize, Serialize};

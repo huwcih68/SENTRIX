@@ -1,3 +1,5 @@
+> Tài liệu lịch sử của 0.1. Xem [bản Qt 0.2](QT_DESKTOP.md) và [đối chiếu ARTEX](ARTEX_REFERENCE_ANALYSIS.md) cho tình trạng hiện tại.
+
 # Kết quả đo ngày 28/12/2026
 
 Máy chủ Windows 11 Pro, Intel Core i7-1365U, 12 luồng logic, Ubuntu 24.04 qua WSLg. Các lần đo có tải biên dịch khác trên máy. Dùng bản release x64, workspace trống và renderer phần mềm khi đo idle. Không chạy LLM.

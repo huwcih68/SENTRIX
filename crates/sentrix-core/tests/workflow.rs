@@ -67,6 +67,7 @@ async fn server(
     let server = TcpListener::bind("127.0.0.1:0").await?;
     // Both port and vault identity are test-specific. No credential is created.
     let provider = Provider {
+        model: "test-local".into(),
         base_url: format!("http://{}/{}/v1", server.local_addr()?, id()),
         timeout_secs: 15,
         retries: 0,

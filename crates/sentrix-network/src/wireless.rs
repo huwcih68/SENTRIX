@@ -121,6 +121,10 @@ fn radiotap(input: &[u8]) -> Option<(Radio, &[u8])> {
     Some((radio, frame))
 }
 
+pub(super) fn observed_channel(input: &[u8]) -> Option<u16> {
+    radiotap(input)?.0.channel
+}
+
 fn rsn(bytes: &[u8]) -> Option<&'static str> {
     if le(bytes, 0)? != 1 {
         return None;

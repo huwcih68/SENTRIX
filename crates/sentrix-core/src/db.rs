@@ -303,3 +303,32 @@ impl Store {
         self.log("Rule removed").await
     }
 }
+
+impl Store {
+    /// Chunks split Unicode text at arbitrary positions. Rejoin before counting lines.
+    pub async fn line_context(&self, doc: &str, line: usize) -> Result<(String, i32, i32)> {
+        ensure!(line > 0, "Invalid line");
+        let parts: Vec<String> =
+            sqlx::query_scalar("SELECT body FROM chunks WHERE doc=? ORDER BY rowid")
+                .bind(doc)
+                .fetch_all(&self.0)
+                .await?;
+        let text = parts.concat();
+        let mut body = String::new();
+        let mut range = None;
+        for (i, s) in text
+            .lines()
+            .enumerate()
+            .skip(line.saturating_sub(4))
+            .take(7)
+        {
+            let a = body.encode_utf16().count() as i32;
+            body.push_str(&format!("{:>6}   {}\n", i + 1, s));
+            if i + 1 == line {
+                range = Some((a, body.encode_utf16().count() as i32 - 1))
+            }
+        }
+        let (a, b) = range.ok_or_else(|| anyhow::anyhow!("Line unavailable"))?;
+        Ok((body, a, b))
+    }
+}

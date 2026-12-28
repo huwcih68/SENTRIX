@@ -33,20 +33,15 @@ smoke() {
         [[ -n "${DISPLAY:-}" ]] || { echo "DISPLAY is unset" >&2; return 1; }
     else
         [[ -n "${WAYLAND_DISPLAY:-}" ]] || { echo "WAYLAND_DISPLAY is unset" >&2; return 1; }
-        # Slint 1.19.1 forces X11 on WSL even if WAYLAND_DISPLAY exists.
-        if [[ -e /run/WSL || -e /proc/sys/fs/binfmt_misc/WSLInterop ]]; then
-            echo "Native Wayland unverified: Slint forces X11 on WSL. Re-run on a native Wayland session." >&2
-            return 77
-        fi
     fi
     profile="$(mktemp -d "$base/data/${display}.XXXXXXXX")"
     echo "Smoke $display -> $profile"
     (
-        export HOME="$base/home" SENTRIX_DATA_DIR="$profile" SLINT_BACKEND=winit-software
+        export HOME="$base/home" SENTRIX_DATA_DIR="$profile" QT_QUICK_BACKEND=software
         if [[ "$display" == x11 ]]; then
-            unset WAYLAND_DISPLAY WAYLAND_SOCKET
+            export QT_QPA_PLATFORM=xcb
         else
-            unset DISPLAY
+            export QT_QPA_PLATFORM=wayland
         fi
         timeout --kill-after=3s 30s "$bin" --smoke
     ) >"$profile/app.log" 2>&1 || { status=$?; cat "$profile/app.log" >&2; return "$status"; }

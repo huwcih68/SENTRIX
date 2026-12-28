@@ -37,6 +37,38 @@ fn headers(wire: &dyn Protocol, key: Option<&SecretString>) -> Result<HeaderMap>
     Ok(result)
 }
 
+// Space every attempt, including retries, across callers targeting the same base URL.
+pub(super) async fn pace(p: &Provider) -> Result<()> {
+    use std::{
+        collections::HashMap,
+        sync::{LazyLock, Mutex},
+    };
+    use tokio::time::Instant;
+    static NEXT: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(Default::default);
+    if p.requests_per_minute == 0 {
+        return Ok(());
+    }
+    let endpoint = p.endpoint()?.as_str().trim_end_matches('/').to_string();
+    loop {
+        let wait_until = {
+            let now = Instant::now();
+            let mut slots = NEXT
+                .lock()
+                .map_err(|_| anyhow!("Provider limiter unavailable"))?;
+            slots.retain(|_, time| *time > now);
+            if let Some(&when) = slots.get(&endpoint) {
+                when
+            } else {
+                slots.insert(
+                    endpoint,
+                    now + Duration::from_secs_f64(60.0 / f64::from(p.requests_per_minute)),
+                );
+                return Ok(());
+            }
+        };
+        tokio::time::sleep_until(wait_until).await;
+    }
+}
 async fn send(
     p: &Provider,
     path: &str,
@@ -52,6 +84,7 @@ async fn send(
         .map_err(|_| anyhow!("Could not initialize HTTPS client"))?;
     let headers = headers(protocol(p), key)?;
     for attempt in 0..=p.retries {
+        pace(p).await?;
         let request = match body {
             Some(body) => client.post(&url).json(body),
             None => client.get(&url),

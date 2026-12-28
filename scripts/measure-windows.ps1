@@ -1,8 +1,9 @@
 param([string]$Binary = "target/release/sentrix-app.exe", [int]$Seconds = 12)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/env.ps1"
 $root = (Resolve-Path "$PSScriptRoot/..").Path
 $env:SENTRIX_DATA_DIR = Join-Path $root (".local/perf-" + [guid]::NewGuid())
-$env:SLINT_BACKEND = "winit-software"
+$env:QT_QUICK_BACKEND = "software"
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $process = Start-Process -FilePath (Resolve-Path $Binary) -PassThru
 try {

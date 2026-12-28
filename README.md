@@ -1,14 +1,14 @@
-# SENTRIX 0.1.0
+# SENTRIX 0.2.0 · Qt Desktop
 
-Ứng dụng desktop Rust và Slint hỗ trợ điều tra bảo mật cá nhân. Bản thử nghiệm này đọc dữ liệu được người dùng cung cấp, tạo chỉ mục cục bộ, lưu bằng chứng theo workspace và xuất báo cáo. Có thể làm toàn bộ luồng nhập → phân tích → duyệt → báo cáo khi tắt AI.
+Ứng dụng điều tra bảo mật cho dữ liệu do người dùng cung cấp. Rust chạy phân tích cục bộ, Qt Quick hiển thị bảng gói tin, cây giao thức, HEX, đồ thị, bằng chứng, tác vụ và hội thoại AI. Có thể hoàn thành luồng từ nhập đến báo cáo khi tắt AI.
 
-**Mở nhanh trên Windows 11 x64** bằng [EXE di động](dist/SENTRIX-0.1.0-windows-x64.exe) hoặc [bộ cài cho tài khoản cá nhân](dist/SENTRIX-0.1.0-windows-x64-setup.exe). Gói chưa ký Authenticode. Nếu thiếu VCRUNTIME140.dll, xem [hướng dẫn cài](packaging/README.md).
+**Windows x64**   [ZIP di động](dist/SENTRIX-0.2.0-windows-x64.zip) · [Trình cài cho tài khoản hiện tại](dist/SENTRIX-0.2.0-windows-x64-setup.exe). Các gói thử nghiệm tạo tại chỗ, chưa ký Authenticode. Giải nén toàn bộ ZIP rồi chạy `sentrix-app.exe`. Giữ thư mục QML và DLL cạnh EXE. Đóng ứng dụng và sao lưu kho trước khi nâng cấp.
 
-**Linux x86_64** có [AppImage](dist/SENTRIX-0.1.0-linux-x86_64.AppImage), [DEB](dist/sentrix_0.1.0_amd64.deb) và [TAR.GZ có script cài và gỡ](dist/SENTRIX-0.1.0-linux-x86_64.tar.gz). Build trên Ubuntu 24.04, cần glibc 2.39 trở lên và thư viện desktop tương thích. Đã thử X11 qua WSLg. Chưa xác nhận trên Kali, Wayland thuần hay VMware.
+![Bảng gói tin, cây giao thức, HEX và Inspector trên Windows](docs/screenshots/qt/page-03.png)
 
-![Giao diện tổng quan với dữ liệu kiểm thử riêng](docs/screenshots/page-00.png)
+[Hướng dẫn Qt, giới hạn và số đo](docs/QT_DESKTOP.md) · [Phân tích nguồn ARTEX](docs/ARTEX_REFERENCE_ANALYSIS.md) · [Thư viện ảnh thực tế](docs/screenshots/qt/README.md)
 
-Ảnh chụp từ cửa sổ Slint với bộ dữ liệu kiểm thử tách riêng. Bản chạy thường khởi tạo kho trống. Ảnh [Ubuntu X11](docs/screenshots/ubuntu-x11.png) và [giao diện sáng](docs/screenshots/page-13.png) nằm cùng thư mục.
+Ảnh dùng PCAP và nhật ký kiểm thử trong hồ sơ riêng. Lần đầu khởi chạy bình thường kho sẽ trống. Bản Linux 0.1 trong dist thuộc thế hệ UI trước.
 
 ## Bắt đầu
 
@@ -20,7 +20,7 @@
 
 ## Biên dịch
 
-Cần Rust stable, linker C/C++ và SDK của hệ điều hành. Trên máy phát triển hiện tại, chạy `. ./scripts/env.ps1` trong PowerShell ở thư mục SENTRIX để dùng toolchain riêng. Với Ubuntu/Kali cần build-essential, pkg-config, libfontconfig-dev cùng thư viện desktop. Xem [chi tiết build](docs/BUILD.md).
+Cần Rust stable, Qt 6.8.3 với Qt Quick, Controls, Effects, SVG, QMake, linker C++ và SDK hệ điều hành. Trên máy phát triển hiện tại, chạy `. ./scripts/env.ps1` trong PowerShell ở thư mục SENTRIX để dùng toolchain riêng. Với Ubuntu/Kali cần build-essential, pkg-config, libfontconfig-dev cùng thư viện desktop. Xem [chi tiết build](docs/BUILD.md).
 
 ```sh
 cargo run --locked -p sentrix-app
@@ -32,7 +32,7 @@ cargo test --locked --workspace
 
 - [Sổ tay sử dụng](docs/USER_MANUAL.md) và [đóng gói](packaging/README.md)
 - [Nghiên cứu](docs/RESEARCH.md), [kiến trúc](docs/ARCHITECTURE.md), [công nghệ](docs/TECH_STACK.md)
-- [Mô hình bảo mật](docs/SECURITY_MODEL.md), [thông báo bảo mật](SECURITY.md), [nguồn và giấy phép](docs/THIRD_PARTY_LICENSES.md)
-- [Tiến độ, giới hạn và kiểm thử](PROGRESS.md), [benchmark](docs/BENCHMARKS.md), [lộ trình](docs/ROADMAP.md), [thay đổi](CHANGELOG.md)
+- [Mô hình bảo mật](docs/SECURITY_MODEL.md), [thông báo bảo mật](docs/SECURITY.md), [nguồn và giấy phép](docs/THIRD_PARTY_LICENSES.md)
+- [Tiến độ, giới hạn và kiểm thử](docs/QT_DESKTOP.md), [benchmark](docs/BENCHMARKS.md), [lộ trình](docs/ROADMAP.md), [thay đổi](docs/CHANGELOG.md)
 
 Dùng cho dữ liệu được phép. Cơ sở dữ liệu và báo cáo có thể chứa thông tin nhạy cảm. Kết quả AI cần người kiểm tra. Phiên bản này chưa đủ điều kiện chứng nhận an toàn hay phát hành đại trà.

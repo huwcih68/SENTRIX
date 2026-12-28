@@ -1,4 +1,4 @@
-"""Windows-only release smoke test. Run after verify-ui.ps1 with its QA profile."""
+"""Windows-only Qt debug PDF smoke test. Run after verify-ui.ps1 with its QA profile."""
 import ctypes
 import os
 from pathlib import Path
@@ -15,13 +15,17 @@ os.chdir(root)
 if len(sys.argv) != 2:
     raise SystemExit('Expected the isolated uitest directory from verify-ui.ps1')
 d = Path(sys.argv[1]).resolve(strict=True)
-if d.parent != (root / '.local').resolve() or not d.name.startswith('uitest-') or (not (d / 'input/test.pcap').is_file()):
+if d.parent != (root / '.local').resolve() or not d.name.startswith('uitest-') or (not (d / 'input/session.pcap').is_file()):
     raise SystemExit('Not a SENTRIX UI test profile')
 ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 out = d / 'ui-report.pdf'
 if out.exists():
     raise SystemExit('Use a fresh QA profile. Report already exists.')
-p = subprocess.Popen(['dist/SENTRIX-0.1.0-windows-x64.exe'], env=dict(os.environ, SENTRIX_DATA_DIR=str(d), SLINT_BACKEND='winit-software'))
+env = dict(os.environ, SENTRIX_DATA_DIR=str(d), QT_QUICK_BACKEND='software',
+           QT_SCALE_FACTOR=str(96/ctypes.windll.user32.GetDpiForSystem()), SENTRIX_QA_SIZE='1520x960',
+           SENTRIX_SCREENSHOTS=str(d/'report-qa'), QT_FORCE_STDERR_LOGGING='1')
+env.pop("SENTRIX_TEST_IMPORT", None)
+p = subprocess.Popen(['target/debug/sentrix-app.exe'], env=env)
 
 def wins():
     """Only interact with visible windows belonging to our child process."""
@@ -41,13 +45,13 @@ def click(x, y):
         time.sleep(0.1)
 try:
     time.sleep(5)
-    h = next((h for h in wins() if g.GetWindowText(h) == 'SENTRIX'))
-    scale = ctypes.windll.user32.GetDpiForWindow(h) / 96
+    h = next((h for h in wins() if g.GetWindowText(h).startswith('SENTRIX')))
+    scale = g.GetClientRect(h)[2] / 1520
     print('client', g.GetClientRect(h), 'scale', scale)
     # Logical positions of Reports and Export PDF in the default Vietnamese layout.
-    click(85, 602)
+    click(85, 747)
     time.sleep(1.5)
-    click(982, 104)
+    click(1133, 144)
     for _ in range(80):
         if any(g.GetClassName(k) == '#32770' for k in wins()):
             break
@@ -75,8 +79,8 @@ try:
         raise RuntimeError('Report was not created')
     doc = fitz.open(out)
     text = ''.join((page.get_text() for page in doc))
-    print(len(doc), len(text), [f in text for f in ('sshd_config', 'test.pcap', 'test.eve', 'RESEARCH.md')])
-    if not all((f in text for f in ('sshd_config', 'test.pcap', 'test.eve', 'RESEARCH.md'))):
+    print(len(doc), len(text), [f in text for f in ('sshd_config', 'session.pcap', 'test.eve', 'RESEARCH.md')])
+    if not all((f in text for f in ('sshd_config', 'session.pcap', 'test.eve', 'RESEARCH.md'))):
         raise RuntimeError('Report is missing evidence')
     doc.close()
 finally:
@@ -85,7 +89,7 @@ finally:
             g.PostMessage(k, w.WM_CLOSE, 0, 0)
     time.sleep(0.3)
     for k in wins():
-        if g.GetWindowText(k) == 'SENTRIX':
+        if g.GetWindowText(k).startswith('SENTRIX'):
             g.PostMessage(k, w.WM_CLOSE, 0, 0)
     status = p.wait(timeout=8)
     print('closed', status)

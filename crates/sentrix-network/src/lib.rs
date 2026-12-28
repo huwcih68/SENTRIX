@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 mod capture;
+pub mod frame;
 mod wireless;
 
 use anyhow::{Result, ensure};
@@ -36,7 +37,17 @@ pub fn analyze(data: &[u8], cancelled: &AtomicBool) -> Result<Analysis> {
 /// Pass a buffered reader for large files. Only one bounded block and a capped
 /// set of aggregates are retained. Invalid containers fail without partial results.
 pub fn analyze_reader(input: impl Read, cancelled: &AtomicBool) -> Result<Analysis> {
-    Ok(capture::scan(input, cancelled)?.finish())
+    analyze_with_frames(input, cancelled, |_, _, _, _, _| {})
+}
+
+/// Visit validated frame envelopes in file order. Offsets are relative to byte zero.
+/// A failed scan invalidates the entire index, including earlier frames.
+pub fn analyze_with_frames(
+    input: impl Read,
+    cancelled: &AtomicBool,
+    mut visit: impl FnMut(u64, u16, Option<i128>, u32, &[u8]),
+) -> Result<Analysis> {
+    Ok(capture::scan(input, cancelled, &mut visit)?.finish())
 }
 
 const MAX_KEYS: usize = 16_384;

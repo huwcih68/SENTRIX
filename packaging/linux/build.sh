@@ -29,7 +29,7 @@ install -m644 assets/logo.svg "$pkg/sentrix.svg"
 install -m755 packaging/linux/{install,uninstall}.sh "$pkg/"
 install -d "$pkg/notices"
 install -m644 assets/fonts/*-OFL.txt docs/THIRD_PARTY_LICENSES.md docs/DEPENDENCIES.md "$pkg/notices/"
-install -m644 packaging/notices/LicenseRef-Slint-Royalty-free-2.0.md "$pkg/notices/"
+install -m644 packaging/notices/*-only.txt "$pkg/notices/"
 install -m644 assets/icons/LICENSE "$pkg/notices/lucide-LICENSE.txt"
 
 case "$format" in
@@ -64,7 +64,7 @@ Section: utils
 Priority: optional
 Architecture: $debarch
 Maintainer: SENTRIX contributors
-Depends: $deps, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libwayland-client0
+Depends: $deps, qml6-module-qtcore, qml6-module-qtqml-workerscript, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-window, qml6-module-qtquick-effects, qml6-module-qtquick-layouts, qml6-module-qtquick-templates, qt6-image-formats-plugins, libqt6svg6, libxkbcommon0, libxkbcommon-x11-0, libx11-6, libwayland-client0
 Recommends: xdg-desktop-portal, gnome-keyring | kwalletmanager
 Description: Native desktop workspace for defensive security analysis
  Analyze local captures, logs and evidence without running as root.

@@ -1,3 +1,7 @@
+# 0.2.0 · 29/12/2026
+
+Chuyển UI sang Rust, CXX-Qt và Qt Quick. Thêm bảng gói, HEX, bộ lọc, đồ thị, giao diện tác vụ, cấu hình từng agent và rà soát nhiều nguồn cục bộ. Bổ sung migration 0003 và gói Qt Windows. Xem [phạm vi đã kiểm tra](QT_DESKTOP.md).
+
 # Changelog
 
 ## 0.1.0 · 2026-12-28 · Bản thử nghiệm

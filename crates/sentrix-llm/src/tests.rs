@@ -139,6 +139,7 @@ async fn server(replies: Vec<&'static str>) -> Provider {
         }
     });
     Provider {
+        model: "test-local".into(),
         base_url: format!("http://{address}/v1"),
         timeout_secs: 2,
         ..Provider::default()
@@ -242,4 +243,26 @@ async fn deadline_includes_stalled_request() {
     })
     .await;
     assert!(result.unwrap_err().to_string().contains("timed out"));
+}
+
+#[tokio::test]
+async fn pricing_and_pacing() -> Result<()> {
+    let mut p = Provider::default();
+    let usage = Usage {
+        input: 1000,
+        output: 500,
+        estimated: false,
+    };
+    assert!(p.estimate_usd(usage).is_none());
+    p.usd_per_million = Some([2., 6.]);
+    assert_eq!(p.estimate_usd(usage), Some(0.005));
+    p.requests_per_minute = 1200;
+    p.validate()?;
+    let now = std::time::Instant::now();
+    transport::pace(&p).await?;
+    transport::pace(&p).await?;
+    assert!(now.elapsed() >= Duration::from_millis(49));
+    p.usd_per_million = Some([0., -1.]);
+    assert!(p.validate().is_err());
+    Ok(())
 }

@@ -1,10 +1,16 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
-#![deny(unsafe_code)]
+#![deny(unsafe_op_in_unsafe_fn)]
 use anyhow::{Context, Result, ensure};
 use sentrix_core::{Record, Store, agents, id, ingest};
 use sentrix_llm::{Message, Provider};
 use serde::{Deserialize, Serialize};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use serde_json::{Value, json};
+mod bridge;
+mod filter;
+mod packets;
+mod review;
+mod traffic;
+
 use std::{
     path::PathBuf,
     sync::{
@@ -15,7 +21,7 @@ use std::{
 };
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
-slint::include_modules!();
+
 mod controller;
 mod profiles;
 mod view;
@@ -56,6 +62,8 @@ impl Default for Config {
         }
     }
 }
+#[derive(Deserialize, Default)]
+#[serde(default)]
 struct Command {
     op: String,
     arg: String,
@@ -71,13 +79,21 @@ struct Command {
     panel: bool,
     bottom: bool,
     offline: bool,
+    #[serde(skip)]
     provider: Provider,
+    endpoint: String,
+    model_id: String,
+    kind: String,
+    live: bool,
     options: String,
+    billing: String,
     role: String,
     rag: bool,
     memory: String,
+    #[serde(skip)]
     key: Zeroizing<String>,
     profile_id: String,
+    agent_config: profiles::Options,
     base_role: String,
     custom_model: String,
     prompt: String,
@@ -85,47 +101,6 @@ struct Command {
     semantic: bool,
 }
 impl Command {
-    fn capture(u: &App, op: String, arg: String) -> Self {
-        let mut provider = Provider::preset(u.get_provider().as_str());
-        provider.base_url = u.get_endpoint().trim().into();
-        provider.model = u.get_model_id().trim().into();
-        provider.streaming = u.get_live();
-        let key = if matches!(op.as_str(), "settings" | "models") {
-            let key = u.get_secret().to_string();
-            u.set_secret("".into());
-            key
-        } else {
-            String::new()
-        };
-        Self {
-            op,
-            arg,
-            workspace: u.get_workspace().to_string(),
-            page: u.get_page(),
-            offset: u.get_offset().max(0) as usize,
-            query: u.get_query().to_string(),
-            filter: u.get_filter().to_string(),
-            vi: u.get_vi(),
-            light: u.get_light(),
-            motion: u.get_motion(),
-            slim: u.get_slim(),
-            panel: u.get_panel(),
-            bottom: u.get_bottom(),
-            offline: u.get_offline(),
-            provider,
-            options: u.get_options().to_string(),
-            role: u.get_role().to_string(),
-            rag: u.get_rag(),
-            memory: u.get_memory().to_string(),
-            key: Zeroizing::new(key),
-            profile_id: u.get_profile_id().into(),
-            base_role: u.get_base_role().into(),
-            custom_model: u.get_custom_model().into(),
-            prompt: u.get_prompt().into(),
-            embedding: u.get_embedding().into(),
-            semantic: u.get_semantic(),
-        }
-    }
     fn parsed(&self) -> Result<Provider> {
         let mut p = self.provider.clone();
         let opts = self.options.split('/').map(str::trim).collect::<Vec<_>>();
@@ -136,37 +111,208 @@ impl Command {
         p.timeout_secs = opts[3].parse()?;
         p.retries = opts[4].parse()?;
         p.token_budget = opts[5].parse()?;
+        let fields = self.billing.split('/').map(str::trim).collect::<Vec<_>>();
+        ensure!(
+            matches!(fields.len(), 1 | 3),
+            "RPM or RPM / USD input / USD output"
+        );
+        p.requests_per_minute = fields[0].parse()?;
+        p.usd_per_million = if fields.len() == 3 {
+            Some([fields[1].parse()?, fields[2].parse()?])
+        } else {
+            None
+        };
         p.validate()?;
         Ok(p)
     }
 }
-fn model<T: 'static + Clone>(v: Vec<T>) -> ModelRc<T> {
-    std::rc::Rc::new(VecModel::from(v)).into()
+
+#[derive(Serialize, Clone)]
+struct Row {
+    title: String,
+    hint: String,
+    tag: String,
+    key: String,
 }
-fn update(ui: &slint::Weak<App>, f: impl FnOnce(App) + Send + 'static) {
-    let _ = ui.upgrade_in_event_loop(f);
+fn model<T>(v: Vec<T>) -> Vec<T> {
+    v
 }
-fn show_provider(u: &App, p: &Provider) {
-    u.set_provider(p.kind.clone().into());
-    u.set_endpoint(p.base_url.clone().into());
-    u.set_model_id(p.model.clone().into());
+
+enum Event {
+    Patch(Value),
+    Table(packets::Table, Value),
+}
+#[derive(Clone)]
+struct Ui {
+    tx: std::sync::mpsc::Sender<Event>,
+    vi: Arc<AtomicBool>,
+}
+struct Patch {
+    fields: serde_json::Map<String, Value>,
+    vi: bool,
+}
+impl Patch {
+    fn get_vi(&self) -> bool {
+        self.vi
+    }
+}
+macro_rules! setters {
+    ($($method:ident:$ty:ty),* $(,)?)=>{
+        impl Patch {$(fn $method(&mut self,v:$ty){self.fields.insert(stringify!($method)[4..].to_owned(),json!(v));})*}
+    };
+}
+setters! {
+    set_activity:String,
+    set_base_role:String,
+    set_chat_title:String,
+    set_conversation:String,
+    set_cpu:String,
+    set_current_status:String,
+    set_custom_model:String,
+    set_detail:String,
+    set_detail_title:String,
+    set_draft:String,
+    set_embedding:String,
+    set_endpoint:String,
+    set_filter:String,
+    set_flow:String,
+    set_agent_config:Value,
+    set_capture_record:bool,
+    set_task_info:Value,
+    set_tasks:Vec<Value>,
+    set_source_start:i32,
+    set_source_end:i32,
+    set_activity_log:Vec<String>,
+    set_related:Vec<Value>,
+    set_relations:Vec<Value>,
+    set_usage:String,
+    set_billing:String,
+    set_agent_meta:Value,
+    set_agent_runs:Vec<Value>,
+    set_log:String,
+    set_memory:String,
+    set_model:String,
+    set_model_id:String,
+    set_models:String,
+    set_notice:String,
+    set_options:String,
+    set_profile_id:String,
+    set_prompt:String,
+    set_provider:String,
+    set_query:String,
+    set_question:String,
+    set_ram:String,
+    set_role:String,
+    set_secret:String,
+    set_workspace:String,
+    set_batch:bool,
+    set_bottom:bool,
+    set_busy:bool,
+    set_light:bool,
+    set_live:bool,
+    set_motion:bool,
+    set_offline:bool,
+    set_panel:bool,
+    set_paused:bool,
+    set_rag:bool,
+    set_semantic:bool,
+    set_slim:bool,
+    set_vi:bool,
+    set_dialog:i32,
+    set_offset:i32,
+    set_page:i32,
+    set_total:i32,
+    set_workspace_count:i32,
+    set_for_page:i32,
+    set_rows:Vec<Row>,
+    set_threads:Vec<Row>,
+    set_spaces:Vec<Row>,
+    set_roles:Vec<String>,
+    set_counts:Vec<String>,
+    set_samples:Vec<f32>,
+}
+fn update(ui: &Ui, f: impl FnOnce(&mut Patch)) {
+    let mut u = Patch {
+        fields: Default::default(),
+        vi: ui.vi.load(Ordering::Relaxed),
+    };
+    f(&mut u);
+    if let Some(v) = u.fields.get("vi").and_then(Value::as_bool) {
+        ui.vi.store(v, Ordering::Relaxed);
+    }
+    let _ = ui.tx.send(Event::Patch(Value::Object(u.fields)));
+}
+
+struct Desktop {
+    tx: mpsc::Sender<Command>,
+    rx: std::sync::mpsc::Receiver<Event>,
+    ui: Ui,
+    cancel: Arc<AtomicBool>,
+    pause: Arc<AtomicBool>,
+}
+thread_local! {static DESKTOP:std::cell::RefCell<Option<Desktop>>=const{std::cell::RefCell::new(None)};}
+fn dispatch(data: &str) {
+    DESKTOP.with_borrow(|d| {
+        let Some(d) = d else { return };
+        let Ok(mut input) = serde_json::from_str::<Value>(data) else {
+            return;
+        };
+        let key = input["secret"].take();
+        let Ok(mut cmd) = serde_json::from_value::<Command>(input) else {
+            update(&d.ui, |u| u.set_notice("Invalid UI command".into()));
+            return;
+        };
+        cmd.provider = Provider::preset(&cmd.kind);
+        cmd.provider.base_url = cmd.endpoint.trim().into();
+        cmd.provider.model = cmd.model_id.trim().into();
+        cmd.provider.streaming = cmd.live;
+        if let Value::String(key) = key {
+            cmd.key = Zeroizing::new(key);
+        }
+        match cmd.op.as_str() {
+            "cancel" => d.cancel.store(true, Ordering::Relaxed),
+            "pause" => {
+                let v = !d.pause.fetch_xor(true, Ordering::Relaxed);
+                update(&d.ui, |u| u.set_paused(v));
+            }
+            _ => {
+                if d.tx.try_send(cmd).is_err() {
+                    update(&d.ui, |u| u.set_notice("Worker unavailable".into()));
+                }
+            }
+        }
+    })
+}
+fn poll() -> String {
+    DESKTOP.with_borrow(|d| {
+        let Some(d) = d else { return String::new() };
+        match d.rx.try_recv() {
+            Ok(Event::Patch(v)) => v.to_string(),
+            Ok(Event::Table(t, v)) => {
+                packets::publish(t);
+                v.to_string()
+            }
+            Err(_) => String::new(),
+        }
+    })
+}
+fn show_provider(u: &mut Patch, p: &Provider) {
+    u.set_provider(p.kind.clone());
+    u.set_endpoint(p.base_url.clone());
+    u.set_model_id(p.model.clone());
     u.set_live(p.streaming);
-    u.set_options(
-        format!(
-            "{} / {} / {} / {} / {} / {}",
-            p.temperature,
-            p.max_tokens,
-            p.context_window,
-            p.timeout_secs,
-            p.retries,
-            p.token_budget
-        )
-        .into(),
-    );
+    u.set_billing(match p.usd_per_million {
+        Some([a, b]) => format!("{} / {a} / {b}", p.requests_per_minute),
+        None => p.requests_per_minute.to_string(),
+    });
+    u.set_options(format!(
+        "{} / {} / {} / {} / {} / {}",
+        p.temperature, p.max_tokens, p.context_window, p.timeout_secs, p.retries, p.token_budget
+    ));
     u.set_models("".into());
     u.set_secret("".into());
 }
-fn measure(ui: slint::Weak<App>) {
+fn measure(ui: Ui) {
     std::thread::spawn(move || {
         let mut system = sysinfo::System::new();
         system.refresh_cpu_usage();
@@ -182,26 +328,13 @@ fn measure(ui: slint::Weak<App>) {
                 samples.remove(0);
             }
             let v = samples.clone();
-            if ui
-                .upgrade_in_event_loop(move |u| {
-                    u.set_cpu(format!("{cpu:.1}%").into());
-                    u.set_ram(format!("{ram:.1} GB").into());
-                    u.set_samples(model(v));
-                })
-                .is_err()
-            {
-                break;
-            }
+            update(&ui, move |u| {
+                u.set_cpu(format!("{cpu:.1}%"));
+                u.set_ram(format!("{ram:.1} GB"));
+                u.set_samples(model(v));
+            });
         }
     });
-}
-fn ensure_snapshot(u: &App) {
-    use slint::Model;
-    eprintln!(
-        "workspace_count={} isolated_rows={}",
-        u.get_workspace_count(),
-        u.get_rows().row_count()
-    );
 }
 fn main() -> Result<()> {
     tracing_subscriber::fmt()
@@ -220,10 +353,13 @@ fn main() -> Result<()> {
         .max_blocking_threads(6)
         .enable_all()
         .build()?;
-    let ui = App::new()?;
+    let (events, queue) = std::sync::mpsc::channel();
     let (tx, mut rx) = mpsc::channel::<Command>(24);
     let cancel = Arc::new(AtomicBool::new(false));
-    let weak = ui.as_weak();
+    let weak = Ui {
+        tx: events,
+        vi: Arc::new(AtomicBool::new(true)),
+    };
     let stop = cancel.clone();
     let app = weak.clone();
     let pause = Arc::new(AtomicBool::new(false));
@@ -259,9 +395,15 @@ fn main() -> Result<()> {
                     | "models"
                     | "export"
                     | "approve"
+                    | "fallback"
                     | "retry"
                     | "send"
                     | "batch"
+                    | "trace-source"
+                    | "reopen-capture"
+                    | "filter-packets"
+                    | "packet-export"
+                    | "packet-copy"
             );
             if long {
                 state.cancel.store(false, Ordering::Relaxed);
@@ -306,7 +448,7 @@ fn main() -> Result<()> {
                 };
                 let _ = state.db.log(&format!("Failed · {}", c.op)).await;
                 update(&app, move |u| {
-                    u.set_notice(display.into());
+                    u.set_notice(display);
                 });
             }
             if long {
@@ -317,186 +459,30 @@ fn main() -> Result<()> {
             }
         }
     });
-    let w = weak.clone();
-    let cancel_ui = cancel.clone();
-    ui.on_action(move |op, arg| {
-        if let Some(u) = w.upgrade() {
-            match op.as_str() {
-                "pause" => {
-                    let p = !pause_ui.load(Ordering::Relaxed);
-                    pause_ui.store(p, Ordering::Relaxed);
-                    u.set_paused(p);
-                    return;
-                }
-                "cancel" => {
-                    cancel_ui.store(true, Ordering::Relaxed);
-                    u.set_notice("…".into());
-                    return;
-                }
-                "fullscreen" => {
-                    u.window().set_fullscreen(!u.window().is_fullscreen());
-                    return;
-                }
-                _ => {}
-            }
-            if u.get_busy() && !matches!(op.as_str(), "view" | "save" | "search") {
-                return;
-            }
-            if tx
-                .try_send(Command::capture(&u, op.into(), arg.into()))
-                .is_err()
-            {
-                u.set_notice("Worker unavailable".into());
-            }
-        }
-    });
-    use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
-    let drop_target = ui.as_weak();
-    ui.window().on_winit_window_event(move |_, event| {
-        if let WindowEvent::DroppedFile(path) = event
-            && let Some(u) = drop_target.upgrade()
-            && u.get_dialog() == 0
-            && !u.get_busy()
-            && let Some(name) = path.to_str()
-        {
-            u.invoke_action("drop".into(), name.into());
-        }
-        EventResult::Propagate
-    });
-    let w = weak.clone();
-    ui.window().on_close_requested(move || {
-        if let Some(u) = w.upgrade() {
-            u.invoke_action("save".into(), "".into());
-        }
-        slint::CloseRequestResponse::HideWindow
-    });
     measure(weak.clone());
+    DESKTOP.set(Some(Desktop {
+        tx,
+        rx: queue,
+        ui: weak,
+        cancel: cancel.clone(),
+        pause: pause_ui,
+    }));
     let smoke = std::env::args().any(|a| a == "--smoke");
-    if smoke {
-        slint::Timer::single_shot(Duration::from_secs(4), move || {
-            let _ = slint::quit_event_loop();
-        });
+    let shots = if cfg!(debug_assertions) {
+        std::env::var("SENTRIX_SCREENSHOTS").unwrap_or_default()
+    } else {
+        String::new()
+    };
+    if !shots.is_empty() {
+        std::fs::create_dir_all(&shots)?;
     }
-    let timer = slint::Timer::default();
-    let writers = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    let capture_writers = writers.clone();
-    if cfg!(debug_assertions)
-        && let Some(folder) = std::env::var_os("SENTRIX_SCREENSHOTS")
-    {
-        let folder = PathBuf::from(folder);
-        std::fs::create_dir_all(&folder)?;
-        let page = std::cell::Cell::new(-1);
-        timer.start(
-            slint::TimerMode::Repeated,
-            Duration::from_millis(1800),
-            move || {
-                let Some(u) = weak.upgrade() else { return };
-                let i = page.get();
-                if i >= 0
-                    && let Ok(bitmap) = u.window().take_snapshot()
-                {
-                    use slint::Model;
-                    eprintln!(
-                        "snapshot={i} page={} rows={} total={}",
-                        u.get_page(),
-                        u.get_rows().row_count(),
-                        u.get_total()
-                    );
-                    let folder = folder.clone();
-                    let pixels = bitmap.as_bytes().to_vec();
-                    let (width, height) = (bitmap.width(), bitmap.height());
-                    capture_writers
-                        .borrow_mut()
-                        .push(std::thread::spawn(move || {
-                            image::save_buffer(
-                                folder.join(format!("page-{i:02}.png")),
-                                &pixels,
-                                width,
-                                height,
-                                image::ColorType::Rgba8,
-                            )
-                        }));
-                }
-                if i == 14 {
-                    u.window().set_size(slint::LogicalSize::new(920., 640.));
-                    u.invoke_go(5);
-                    page.set(15);
-                    return;
-                }
-                if i == 13 {
-                    u.set_light(false);
-                    u.invoke_go(2);
-                    page.set(14);
-                    return;
-                }
-                if i == 15 {
-                    use slint::Model;
-                    if let Some(row) = u.get_rows().row_data(0) {
-                        u.invoke_action("open".into(), row.key);
-                    }
-                    page.set(16);
-                    return;
-                }
-                if i == 16 {
-                    u.set_dialog(0);
-                    u.invoke_go(2);
-                    u.set_draft("QA Analyst".into());
-                    u.set_base_role("Log Analyst".into());
-                    u.invoke_action("profile".into(), "QA Analyst".into());
-                    page.set(17);
-                    return;
-                }
-                if i == 17 {
-                    u.invoke_action("create".into(), "QA Workspace".into());
-                    page.set(18);
-                    return;
-                }
-                if i == 18 {
-                    use slint::Model;
-                    ensure_snapshot(&u);
-                    if let Some(r) = u.get_spaces().row_data(0) {
-                        u.invoke_action("switch".into(), r.key);
-                    }
-                    page.set(19);
-                    return;
-                }
-                if i == 19 {
-                    u.set_query("SENTRIX".into());
-                    u.invoke_search_now();
-                    page.set(20);
-                    return;
-                }
-                if i == 20 {
-                    u.invoke_go(12);
-                    u.set_dialog(14);
-                    page.set(21);
-                    return;
-                }
-                if i == 21 {
-                    let _ = slint::quit_event_loop();
-                    return;
-                }
-                if i == 12 {
-                    u.set_light(true);
-                    u.invoke_go(0);
-                } else {
-                    u.invoke_go(i + 1);
-                }
-                page.set(i + 1);
-            },
-        );
-    }
-    ui.run()?;
+    let result = bridge::ffi::run_desktop(smoke, &cxx_qt_lib::QString::from(&shots));
     cancel.store(true, Ordering::Relaxed);
-    drop(ui);
-    for writer in writers.take() {
-        writer
-            .join()
-            .map_err(|_| anyhow::anyhow!("Screenshot worker failed"))??;
-    }
+    DESKTOP.set(None);
     runtime.block_on(async {
         let _ = tokio::time::timeout(Duration::from_secs(3), actor).await;
     });
     runtime.shutdown_timeout(Duration::from_secs(2));
+    ensure!(result == 0, "Qt exited with code {result}");
     Ok(())
 }

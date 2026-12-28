@@ -1,33 +1,43 @@
-# Build và kiểm tra
+# Build và kiểm tra Qt Desktop 0.2
 
-Từ thư mục SENTRIX, dùng toolchain stable theo rust-toolchain.toml, giữ Cargo.lock. Đã build bằng 1.101.0 trên cả hai hệ. Windows cần MSVC x64, Windows SDK và resource compiler. PowerShell hiện có script nạp toolchain cục bộ.
+Từ gốc SENTRIX, dùng Rust stable x64 theo rust-toolchain.toml, MSVC x64, Windows SDK, Qt 6.8.3 msvc2022_64. Cần qtbase, qtdeclarative, qtsvg, qttools, qtshadertools, QML QtCore, QtQuick, Controls Basic, Effects và Layouts. Đưa bin của Qt vào PATH và đặt QMAKE trỏ đến qmake.exe cùng bộ. scripts/env.ps1 tự nhận diện .local/Qt/6.8.3/msvc2022_64 và Rust riêng của dự án. Không trộn MinGW với Rust MSVC.
 
 ```powershell
 . ./scripts/env.ps1
-cargo run --locked -p sentrix-app
-cargo build --release --locked -p sentrix-app
-& ./scripts/quality.ps1
-& ./scripts/verify-ui.ps1
-& ./scripts/measure-windows.ps1
-```
-
-Script quality cần cargo-audit và cargo-deny, ghi nhật ký vào .local/qa. verify-ui cần debug executable, khởi tạo dữ liệu thử riêng và ghi ảnh thật vào docs/screenshots. Đo Windows mở bản release bằng renderer phần mềm, sau đó đóng cửa sổ của chính nó. Không trỏ các biến kiểm thử vào dữ liệu cá nhân.
-
-Để kiểm tra xuất PDF qua hộp thoại Windows, dùng Python có pywin32 và PyMuPDF cho bước QA. Sau khi chạy verify-ui.ps1, truyền đường dẫn hồ sơ mới mà script vừa in vào `python scripts/verify-report-windows.py ĐƯỜNG_DẪN_HỒ_SƠ`. Cần có EXE trong dist, bố cục mặc định 1320 × 820 và phiên desktop đang mở. Script chỉ gửi thao tác đến tiến trình thử, đọc lại bốn nguồn trong PDF và từ chối ghi đè báo cáo cũ. Ứng dụng phát hành không dùng Python.
-
-Ubuntu/Kali cần gcc, g++, make, pkg-config, libfontconfig-dev, libxkbcommon-x11-0, libx11-6, libwayland-client0, desktop portal và Secret Service nếu dùng vault. Dùng trình quản lý gói phù hợp với máy. WSL của phiên phát triển dùng thư viện bổ sung cục bộ. Xem [script WSL](../scripts/linux-verify.sh). Slint 1.19.1 chọn X11 trên WSL, do đó thử Wayland thực cần phiên native.
-
-```sh
+qmake -query QT_VERSION
 cargo fmt --all --check
-cargo check --workspace --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
-cargo build --release --locked
-cargo audit
-cargo deny check
-SLINT_BACKEND=winit-software ./target/release/sentrix-app --smoke
+cargo build --locked -p sentrix-app
+cargo run --locked -p sentrix-app
+cargo build --release --locked -p sentrix-app
 ```
 
-Với target riêng của script WSL, chạy `bash scripts/linux-verify.sh build`, sau đó `bash scripts/linux-verify.sh x11` hoặc `bash scripts/linux-verify.sh test`. Dùng [quy trình packaging](../packaging/README.md) để tạo các gói. Không tự chạy bộ cài lên máy đang phát triển.
+QML, phông chữ, biểu tượng và shader QSB được nhúng bằng build.rs. Khi sửa shader, tạo lại bằng `qsb --qt6 -o ui/shaders/glass.frag.qsb ui/shaders/glass.frag` trước khi build. Bản thường nạp qrc. Bản debug chỉ đọc ui/Main.qml trên đĩa khi bật biến chụp ảnh. Không chạy chế độ QA từ thư mục mã nguồn không tin cậy.
 
-Kiểm tra SHA-256 bằng Get-FileHash trên Windows hoặc sha256sum trên Linux, so với .sha256 kèm từng tệp được nhận từ nguồn tin cậy. Checksum không thay thế chữ ký phát hành.
+## Kiểm thử độc lập trên Windows
+
+Python 3 và Pillow chỉ dùng khi kiểm thử. Chạy trong PowerShell riêng để không giữ biến kiểm thử cho lần mở thường. Các script tạo hồ sơ và dữ liệu tổng hợp trong .local. Mỗi bước chụp dùng QQuickWindow::grabWindow của cửa sổ thật. QT_SCALE_FACTOR được điều chỉnh theo DPI màn hình chính trong bài ma trận. Cần desktop đang mở.
+
+```powershell
+. ./scripts/env.ps1
+./scripts/verify-ui.ps1 -Matrix
+python scripts/qt-interactions.py
+python scripts/verify-qt-ai.py
+python scripts/qt-stress.py
+$env:SENTRIX_BENCH_DIR="$PWD/.local/bench-qt"
+cargo test --release --locked -p sentrix-app bench_packets -- --ignored --nocapture
+./packaging/windows/build.ps1
+python scripts/verify-portable.py dist/SENTRIX-0.2.0-windows-x64.zip
+./packaging/windows/verify.ps1 -Installer dist/SENTRIX-0.2.0-windows-x64-setup.exe -SevenZip .local/nsis/win7zip/7z.exe
+```
+
+Với pywin32 và PyMuPDF, chạy `python scripts/verify-report-windows.py <đường_dẫn_uitest>` trong phiên PowerShell đã nạp env.ps1 để chọn Báo cáo và xuất PDF qua cửa sổ Save As của tiến trình thử. Dùng hồ sơ mới do verify-ui.ps1 in ra.
+
+verify-ui.ps1 kiểm tra 39 ảnh với dữ liệu thử riêng. -Matrix chụp thêm 100 ảnh tại .local/qt-matrix và tạo matrix.json. qt-stress.py tạo ba PCAP rồi chạy cửa sổ 1280×720, lọc, sắp xếp và nhảy giữa các hàng. Để chỉ tạo dữ liệu benchmark, chạy `python scripts/qt-fixtures.py .local/bench-qt/100000 100000` và lặp lại cho 500000, 1000000. Không so trực tiếp thời gian debug và release.
+
+[Quy trình đóng gói](../packaging/README.md) sử dụng [windeployqt](https://doc.qt.io/qt-6/windows-deployment.html). Không phân phối EXE rời. Script verify-portable kiểm tra ZIP, so khớp EXE với bản release và chạy từ thư mục giải nén bằng renderer phần mềm rồi mặc định, không dựa vào PATH Qt của máy dev. SHA-256 không thay thế chữ ký số.
+
+## Linux
+
+Cần C++17, pkg-config, thư viện phát triển Qt 6.8 tương thích cùng module QML nêu trên, SVG, platform plugin xcb hoặc Wayland, fontconfig, desktop portal và Secret Service nếu dùng vault. Đặt QMAKE tới qmake6. scripts/linux-verify.sh dùng target riêng. Chưa xác nhận bản Qt trên Linux, WSLg hay VMware. Với driver hạn chế, có thể đặt QT_QUICK_BACKEND=software trước khi khởi chạy.

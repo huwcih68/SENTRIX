@@ -9,6 +9,6 @@ rm -f -- "$HOME/.local/bin/sentrix" "$data/applications/sentrix.desktop" \
     "$data/icons/hicolor/scalable/apps/sentrix.svg" \
     "$docs/bevietnampro-OFL.txt" "$docs/jetbrainsmono-OFL.txt" \
     "$docs/lucide-LICENSE.txt" "$docs/THIRD_PARTY_LICENSES.md" "$docs/DEPENDENCIES.md" \
-    "$docs/LicenseRef-Slint-Royalty-free-2.0.md" "$docs/uninstall.sh"
+    "$docs/LGPL-3.0-only.txt" "$docs/GPL-3.0-only.txt" "$docs/uninstall.sh"
 rmdir --ignore-fail-on-non-empty -- "$docs"
 echo "SENTRIX removed. Personal data retained."

@@ -1,6 +1,8 @@
+> Tài liệu lịch sử của 0.1. Xem [bản Qt 0.2](QT_DESKTOP.md) và [đối chiếu ARTEX](ARTEX_REFERENCE_ANALYSIS.md) cho tình trạng hiện tại.
+
 # SENTRIX · Trạng thái 0.1.0 ngày 28/12/2026
 
-Đã có bản thử nghiệm native chạy được trên Windows và Ubuntu qua WSLg. Mười phase đều có phần đã triển khai. Phần còn thiếu của đặc tả được giữ ở đây và [ROADMAP](docs/ROADMAP.md). Mọi dữ liệu QA nằm trong hồ sơ riêng. Ba PDF gốc ở thư mục cha được giữ nguyên.
+Đã có bản thử nghiệm native chạy được trên Windows và Ubuntu qua WSLg. Mười phase đều có phần đã triển khai. Phần còn thiếu của đặc tả được giữ ở đây và [ROADMAP](ROADMAP.md). Mọi dữ liệu QA nằm trong hồ sơ riêng. Ba PDF gốc ở thư mục cha được giữ nguyên.
 
 | Phase | Đã triển khai và bằng chứng | Chưa hoàn thiện |
 |---|---|---|

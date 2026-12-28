@@ -1,10 +1,10 @@
-# Kiến trúc SENTRIX 0.1
+# Kiến trúc SENTRIX 0.2
 
 ## Ranh giới
 
 ```mermaid
 flowchart LR
- U[Slint / winit] -->|Command, hàng đợi 24| A[Controller / Tokio]
+ U[Qt Quick / QML / CXX-Qt] -->|Command, hàng đợi 24| A[Controller / Tokio]
  A -->|Trạng thái trên event loop| U
  A --> C[sentrix-core]
  C --> N[sentrix-network]
@@ -17,7 +17,11 @@ flowchart LR
  C -. Cho phép lập chỉ mục .-> E[Ollama loopback]
 ```
 
-Sáu crate ở cùng cấp. UI khai báo nằm trong ui/, không truy vấn SQL. App là composition root, kết nối callback Slint, bộ chọn tệp, bộ lấy mẫu CPU/RAM và các dịch vụ Rust. Controller sở hữu workspace đang mở, danh sách kết quả, hồ sơ, phiên chat và yêu cầu chờ phê duyệt. Các lệnh vào dùng struct Command cùng mã thao tác chuỗi, sự kiện agent dùng enum Status. Worker chỉ cập nhật UI qua weak handle và event loop. Nếu hàng đợi đầy, UI báo worker không nhận lệnh. Thao tác hủy có cờ riêng. Còn có thể siết mã lệnh thành enum và tách dịch vụ để kiểm thử dễ hơn.
+Sáu crate ở cùng cấp. UI khai báo nằm trong ui/, không truy vấn SQL. App là composition root, kết nối QObject qua CXX-Qt, bộ chọn tệp, bộ lấy mẫu CPU/RAM và các dịch vụ Rust. Controller sở hữu workspace đang mở, danh sách kết quả, hồ sơ, phiên chat và yêu cầu chờ phê duyệt. Các lệnh vào dùng struct Command cùng mã thao tác chuỗi, sự kiện agent dùng enum Status. Worker gửi các thay đổi qua hàng đợi, UI lấy tối đa 24 sự kiện mỗi nhịp. Bảng gói tin chia sẻ Arc với Rust và đọc từng ô nhìn thấy qua QAbstractTableModel. Nếu hàng đợi đầy, UI báo worker không nhận lệnh. Thao tác hủy có cờ riêng. Còn có thể siết mã lệnh thành enum và tách dịch vụ để kiểm thử dễ hơn.
+
+## Lớp desktop
+
+Xem [thiết kế Qt, migration và phép đo](QT_DESKTOP.md). QSettings lưu thiết lập hiển thị theo người dùng. Dịch vụ rà soát trong sentrix-core chạy trên Tokio, lưu trạng thái, danh sách tài liệu, sự kiện và liên kết theo UUID trong SQLite. Việc gán người rà soát độc lập với gửi yêu cầu LLM.
 
 ## Nhập và duyệt
 
@@ -29,7 +33,7 @@ Sáu crate ở cùng cấp. UI khai báo nằm trong ui/, không truy vấn SQL.
 
 ## AI và truy xuất
 
-Orchestrator chọn vai trò từ từ khóa Việt/Anh. Đồ thị cố định là lựa chọn → chuyên viên → Review. Kết quả chuyên viên làm bản nháp cho Review. Chọn trực tiếp một vai trò chạy một lượt. Profile tùy chỉnh kế thừa vai trò, thêm hướng dẫn và model ID trên provider hiện tại. Áp dụng giới hạn ngân sách còn lại ở lượt sau. Chỉ stream văn bản của bước cuối, không đưa lệnh do model sinh tới OS. Chat không ghi vào bảng findings.
+Orchestrator chọn vai trò từ từ khóa Việt/Anh. Đồ thị cố định là lựa chọn → chuyên viên → Review. Kết quả chuyên viên làm bản nháp cho Review. Chọn trực tiếp một vai trò chạy một lượt. Profile tùy chỉnh kế thừa vai trò, thêm hướng dẫn, ghi chú, tham số và model ID trên provider đã lưu. Áp dụng giới hạn ngân sách còn lại ở lượt sau. Chỉ stream văn bản của bước cuối, không đưa lệnh do model sinh tới OS. Chat không ghi vào bảng findings.
 
 FTS5 dùng tối đa 16 từ, lấy 64 ứng viên, xếp lại theo hạng và cosine vector tần suất băm 256 chiều. Khi người dùng bật rõ ràng, Ollama sinh embedding qua API loopback, lưu blob f32 đã chuẩn hóa ở SQLite và kết hợp hai bảng hạng. Xử lý 8 đoạn mỗi batch có thể tiếp tục sau gián đoạn. Mô hình ngữ nghĩa được bật theo phiên. RAG dùng tối đa 3 đoạn, mỗi đoạn tối đa 420 ký tự, trích nguồn bằng UUID#thứ_tự. Phê duyệt trước khi gửi RAG hoặc gửi tới endpoint ngoài loopback.
 
