@@ -18,7 +18,7 @@ def capture(entry):
     env=dict(os.environ,SENTRIX_DATA_DIR=str(out/('db-'+uuid4().hex)),SENTRIX_SCREENSHOTS=str(folder),
         SENTRIX_QA_SIZE=f'{round(w*100/scale)}x{round(h*100/scale)}',QT_SCALE_FACTOR=str(scale/100/dpi),
         QT_QUICK_BACKEND='software',QT_FORCE_STDERR_LOGGING='1',
-        SENTRIX_TEST_IMPORT=os.pathsep.join(str(p) for p in [case/'sshd_config',case/'test.eve',case/'session.pcap',root/'docs/RESEARCH.md']))
+        SENTRIX_TEST_IMPORT=os.pathsep.join(str(p) for p in [case/'sshd_config',case/'test.eve',case/'session.pcap',root/'README.md']))
     p=subprocess.run([str(exe)],env=env,timeout=90,capture_output=True)
     log=p.stderr.decode('utf8',errors='replace')
     (out/(folder.name+'.log')).write_text(log,encoding='utf8')

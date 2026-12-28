@@ -1,7 +1,0 @@
-﻿
-running 1 test
-migration=92.051744ms pcap_10000_580024B=28.701261ms log_5000_275000B=28.433414ms index=88.853051ms search_mean_20=2.683364ms
-test benchmark_ingest_and_workspace_search ... ok
-
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 8 filtered out; finished in 0.33s
-

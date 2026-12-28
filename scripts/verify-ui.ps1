@@ -9,7 +9,7 @@ try {
     $inputDir = "$env:SENTRIX_DATA_DIR/input"
     python scripts/qt-fixtures.py $inputDir
     if ($LASTEXITCODE) {throw 'Could not generate test data'}
-    $env:SENTRIX_TEST_IMPORT = "$inputDir/session.pcap;$inputDir/test.eve;$inputDir/sshd_config;$root/docs/RESEARCH.md"
+    $env:SENTRIX_TEST_IMPORT = "$inputDir/session.pcap;$inputDir/test.eve;$inputDir/sshd_config;$root/README.md"
     $env:QT_FORCE_STDERR_LOGGING = 1
     $env:QSG_INFO = 1
     $env:SENTRIX_QA_SIZE = ''

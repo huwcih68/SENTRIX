@@ -28,7 +28,10 @@ install -m644 packaging/linux/sentrix.desktop "$pkg/"
 install -m644 assets/logo.svg "$pkg/sentrix.svg"
 install -m755 packaging/linux/{install,uninstall}.sh "$pkg/"
 install -d "$pkg/notices"
-install -m644 assets/fonts/*-OFL.txt docs/THIRD_PARTY_LICENSES.md docs/DEPENDENCIES.md "$pkg/notices/"
+install -m644 assets/fonts/*-OFL.txt "$pkg/notices/"
+for notice in docs/THIRD_PARTY_LICENSES.md docs/DEPENDENCIES.md; do
+    if [[ -f "$notice" ]]; then install -m644 "$notice" "$pkg/notices/"; fi
+done
 install -m644 packaging/notices/*-only.txt "$pkg/notices/"
 install -m644 assets/icons/LICENSE "$pkg/notices/lucide-LICENSE.txt"
 

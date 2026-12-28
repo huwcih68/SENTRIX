@@ -79,8 +79,8 @@ try:
         raise RuntimeError('Report was not created')
     doc = fitz.open(out)
     text = ''.join((page.get_text() for page in doc))
-    print(len(doc), len(text), [f in text for f in ('sshd_config', 'session.pcap', 'test.eve', 'RESEARCH.md')])
-    if not all((f in text for f in ('sshd_config', 'session.pcap', 'test.eve', 'RESEARCH.md'))):
+    print(len(doc), len(text), [f in text for f in ('sshd_config', 'session.pcap', 'test.eve', 'README.md')])
+    if not all((f in text for f in ('sshd_config', 'session.pcap', 'test.eve', 'README.md'))):
         raise RuntimeError('Report is missing evidence')
     doc.close()
 finally:

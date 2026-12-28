@@ -27,7 +27,12 @@ if (!$CrtDir) {
 }
 if (!$CrtDir) {throw 'Specify -CrtDir with the MSVC x64 redistributable directory'}
 Copy-Item "$CrtDir/*.dll" -Destination $stage
-Copy-Item "$root/assets/fonts/*-OFL.txt","$root/packaging/notices/*-only.txt","$root/docs/THIRD_PARTY_LICENSES.md","$root/docs/DEPENDENCIES.md" -Destination "$stage/notices"
+Copy-Item "$root/assets/fonts/*-OFL.txt","$root/packaging/notices/*-only.txt" -Destination "$stage/notices"
+foreach ($notice in @("$root/docs/THIRD_PARTY_LICENSES.md", "$root/docs/DEPENDENCIES.md")) {
+    if (Test-Path -LiteralPath $notice -PathType Leaf) {
+        Copy-Item -LiteralPath $notice -Destination "$stage/notices"
+    }
+}
 Copy-Item "$root/assets/icons/LICENSE" -Destination "$stage/notices/lucide-LICENSE.txt"
 @('[Paths]','Prefix=.','Plugins=.','QmlImports=qml') | Set-Content "$stage/qt.conf" -Encoding Ascii
 foreach ($need in @('Qt6Quick.dll','imageformats/qsvg.dll','platforms/qwindows.dll','qml/QtQuick/Effects/qmldir','qml/QtQuick/Controls/Basic/qmldir')) {
