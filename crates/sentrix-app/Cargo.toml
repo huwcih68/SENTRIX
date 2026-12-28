@@ -1,0 +1,31 @@
+[package]
+name = "sentrix-app"
+version = "0.1.0"
+edition = "2024"
+build = "build.rs"
+
+publish = false
+[dependencies]
+image = {version="0.25",default-features=false,features=["png"]}
+tempfile = "3"
+sentrix-llm = { path = "../sentrix-llm" }
+sentrix-reports = { path = "../sentrix-reports" }
+sentrix-core = { path = "../sentrix-core" }
+slint = {version="1.19", default-features=false, features=["std","compat-1-2","backend-winit","unstable-winit-030","renderer-software","renderer-femtovg"]}
+anyhow = "1"
+serde_json = "1"
+tokio = {version="1", features=["full"]}
+rfd = "0.17"
+sysinfo = "0.38"
+directories = "6"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+zeroize = "1"
+toml = "1"
+serde = {version="1",features=["derive"]}
+
+[build-dependencies]
+slint-build = "1.19"
+winresource = "0.1"
+
+

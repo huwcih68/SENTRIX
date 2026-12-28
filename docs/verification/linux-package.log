@@ -1,0 +1,11 @@
+﻿    Finished `release` profile [optimized] target(s) in 3m 44s
+./.local/linux/target/release/sentrix-app: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, BuildID[sha1]=c54979e297c576a2f3ce17dc83681fd5ddd36d70, not stripped
+x11 software-renderer smoke passed
+dpkg-shlibdeps: warning: diversions involved - output may be incorrect
+dpkg-shlibdeps: warning: diversions involved - output may be incorrect
+SENTRIX-0.1.0-linux-x86_64.tar.gz: OK
+Verified native payload in dist/SENTRIX-0.1.0-linux-x86_64.tar.gz
+sentrix_0.1.0_amd64.deb: OK
+Verified native payload in dist/sentrix_0.1.0_amd64.deb
+SENTRIX-0.1.0-linux-x86_64.AppImage: OK
+Verified native payload in dist/SENTRIX-0.1.0-linux-x86_64.AppImage

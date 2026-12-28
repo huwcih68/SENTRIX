@@ -1,0 +1,305 @@
+use super::*;
+use crate::controller::Controller;
+#[derive(Clone)]
+pub struct Item(pub String, pub String, pub String, pub String);
+impl Item {
+    pub fn row(self) -> Row {
+        Row {
+            title: self.0.into(),
+            hint: self.1.into(),
+            tag: self.2.into(),
+            key: self.3.into(),
+        }
+    }
+}
+pub fn chat_body(m: &[Message]) -> String {
+    m.iter()
+        .map(|m| {
+            format!(
+                "{}\n{}",
+                if m.role == "user" {
+                    "YOU"
+                } else {
+                    "SENTRIX · AI"
+                },
+                m.content
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+impl Controller {
+    pub fn modal(&self, d: i32, title: String, body: String) {
+        update(&self.ui, move |u| {
+            u.set_detail_title(title.into());
+            u.set_detail(body.into());
+            u.set_dialog(d);
+        });
+    }
+    pub fn close(&self) {
+        update(&self.ui, |u| u.set_dialog(0));
+    }
+    pub fn notice(&self, text: impl Into<String>) {
+        let s = text.into();
+        update(&self.ui, move |u| u.set_notice(s.into()));
+    }
+    pub async fn render_chat(&self) -> Result<()> {
+        let threads = self.db.chats().await?;
+        let mut title = String::new();
+        let list = threads
+            .into_iter()
+            .map(|(k, name, pin)| {
+                if k == self.chat {
+                    title.clone_from(&name);
+                }
+                Item(
+                    name,
+                    if k == self.chat {
+                        "Current".into()
+                    } else {
+                        String::new()
+                    },
+                    if pin { "Pin".into() } else { String::new() },
+                    k,
+                )
+            })
+            .collect::<Vec<_>>();
+        let body = chat_body(&self.db.messages(&self.chat).await?);
+        update(&self.ui, move |u| {
+            u.set_chat_title(title.into());
+            u.set_conversation(body.into());
+            u.set_threads(model(list.into_iter().map(Item::row).collect()));
+        });
+        Ok(())
+    }
+    pub async fn render(
+        &mut self,
+        page: i32,
+        filter: &str,
+        query: &str,
+        offset: usize,
+    ) -> Result<()> {
+        let records = &self.records;
+        let mut counts = [0u64; 10];
+        counts[0] = records.len() as u64;
+        counts[3] = self.db.usage().await? as u64;
+        let mut rows = vec![];
+        let events = self.db.events().await?;
+        for r in records {
+            for f in &r.findings {
+                counts[1] += 1;
+                let i = match f.severity.as_str() {
+                    "Critical" => 4,
+                    "High" => 5,
+                    "Medium" => 6,
+                    "Low" => 7,
+                    _ => 8,
+                };
+                counts[i] += 1;
+                if page == 5 && (filter == "All" || filter == f.severity) {
+                    rows.push(Item(
+                        f.title.clone(),
+                        format!("{}  ·  {}  ·  {}", r.name, f.agent, f.status),
+                        f.severity.clone(),
+                        format!("f:{}", f.id),
+                    ));
+                }
+            }
+            let show = match page {
+                0 | 7 | 8 | 9 | 10 => true,
+                3 => matches!(r.category.as_str(), "Network" | "Wireless"),
+                4 => r.category == "Wireless",
+                6 => r.category == "Audit",
+                _ => false,
+            };
+            if show {
+                rows.push(Item(
+                    r.name.clone(),
+                    if page == 7 {
+                        format!("{} B  ·  SHA-256  {}", r.bytes, r.sha256)
+                    } else {
+                        format!(
+                            "{}  ·  {}",
+                            &r.created[..10.min(r.created.len())],
+                            r.summary
+                        )
+                    },
+                    r.category.clone(),
+                    format!("r:{}", r.id),
+                ));
+            }
+        }
+        counts[2] = counts[4];
+        if page == 0 {
+            rows.truncate(8);
+        }
+        if page == 2 {
+            for (i, (name, hint)) in agents::ROLES.iter().enumerate() {
+                rows.push(Item(
+                    (*name).into(),
+                    (*hint).into(),
+                    if i == 0 { "DAG".into() } else { "AI".into() },
+                    format!("a:{i}"),
+                ));
+            }
+        }
+        if page == 2 {
+            rows.extend(self.profile_rows().await?);
+        }
+        if page == 11 {
+            for (i, e) in events.iter().enumerate() {
+                rows.push(Item(
+                    e.clone(),
+                    "UTC".into(),
+                    String::new(),
+                    format!("e:{i}"),
+                ));
+            }
+        }
+        if page == 8 && !query.trim().is_empty() {
+            rows.clear();
+            self.results = self.retrieve(query).await?;
+            for (i, (key, s)) in self.results.iter().enumerate() {
+                let doc = key.split('#').next().unwrap_or_default();
+                let name = records
+                    .iter()
+                    .find(|r| r.id == doc)
+                    .map_or(doc, |r| &r.name);
+                rows.push(Item(
+                    name.into(),
+                    s.replace(['\n', '\r'], " "),
+                    format!("#{}", key.split('#').next_back().unwrap_or("")),
+                    format!("s:{i}"),
+                ));
+            }
+        }
+        let total = rows.len();
+        let offset = if offset >= total { 0 } else { offset };
+        let log = events
+            .iter()
+            .take(10)
+            .map(|s| {
+                s.split_whitespace()
+                    .map(|w| {
+                        if w.len() == 36 && w.matches('-').count() == 4 {
+                            w.chars().take(8).collect::<String>()
+                        } else {
+                            w.to_owned()
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .replacen('T', " ", 1)
+            })
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let vis = rows.into_iter().skip(offset).take(25).collect::<Vec<_>>();
+        update(&self.ui, move |u| {
+            u.set_counts(model(
+                counts.into_iter().map(|v| v.to_string().into()).collect(),
+            ));
+            u.set_log(log.into());
+            if u.get_page() == page {
+                u.set_rows(model(vis.into_iter().map(Item::row).collect()));
+                u.set_total(total as i32);
+                u.set_offset(offset as i32);
+            }
+        });
+        if page == 1 {
+            self.render_chat().await?;
+        }
+        Ok(())
+    }
+    pub async fn open(&mut self, key: &str) -> Result<()> {
+        let (kind, k) = key.split_once(':').context("Invalid selection")?;
+        match kind {
+            "p" => return self.open_profile(k).await,
+            "a" => {
+                let (name, desc) = agents::ROLES.get(k.parse::<usize>()?).context("Role")?;
+                self.modal(
+                    11,
+                    name.to_string(),
+                    format!(
+                        "{desc}\n\n{} · {}\n{} tokens   /   {} s\n\n{}\n\n{}",
+                        self.provider.kind,
+                        self.provider.model,
+                        self.provider.token_budget,
+                        self.provider.timeout_secs,
+                        if k == "0" {
+                            "Question → Specialist → Review → Answer"
+                        } else {
+                            "Question → Specialist → Answer"
+                        },
+                        "Read-only context · No shell · No autonomous tool calls"
+                    ),
+                );
+            }
+            "r" => {
+                let r = self.records.iter().find(|r| r.id == k).context("Record")?;
+                self.doc = r.id.clone();
+                let mut body = format!(
+                    "{}\n{}\n\nSHA-256\n{}\n\n{} B   ·   {} ms\n{}\n\n{}",
+                    r.created,
+                    r.id,
+                    r.sha256,
+                    r.bytes,
+                    r.elapsed_ms,
+                    r.summary,
+                    r.details.join("\n")
+                );
+                for f in &r.findings {
+                    body.push_str(&format!(
+                        "\n\n{} · {} · {}\n{}\n{}",
+                        f.severity, f.title, f.status, f.evidence, f.remediation
+                    ));
+                }
+                self.modal(4, r.name.clone(), body);
+            }
+            "f" => {
+                let (r, f) = self
+                    .records
+                    .iter()
+                    .find_map(|r| r.findings.iter().find(|f| f.id == k).map(|f| (r, f)))
+                    .context("Finding")?;
+                self.doc = r.id.clone();
+                self.finding = f.id.clone();
+                let status = f.status.clone();
+                update(&self.ui, move |u| u.set_current_status(status.into()));
+                self.modal(
+                    5,
+                    f.title.clone(),
+                    format!(
+                        "{}   ·   {}   ·   {}\n{}\n\n{}\n{}\n\n{}\n\n{}\n\nSHA-256\n{}\n\nID  {}",
+                        f.severity,
+                        f.agent,
+                        f.confidence,
+                        r.created,
+                        r.name,
+                        r.id,
+                        f.evidence,
+                        f.remediation,
+                        r.sha256,
+                        f.id
+                    ),
+                );
+            }
+            "s" => {
+                let (key, body) = self
+                    .results
+                    .get(k.parse::<usize>()?)
+                    .context("Search result")?;
+                self.modal(11, key.clone(), body.clone());
+            }
+            "e" => {
+                let events = self.db.events().await?;
+                self.modal(
+                    11,
+                    "History".into(),
+                    events.get(k.parse::<usize>()?).context("Event")?.clone(),
+                );
+            }
+            _ => anyhow::bail!("Unknown selection"),
+        }
+        Ok(())
+    }
+}

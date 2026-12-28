@@ -1,0 +1,107 @@
+export global Theme {
+ in-out property <bool> light;
+ in-out property <bool> vi: true;
+ in-out property <bool> motion: true;
+ out property <color> bg: light ? #ece6dc : #060809;
+ out property <color> surface: light ? #f7f4ee : #0d0f12;
+ out property <color> tile: light ? #fffcf7 : #15171b;
+ out property <color> text: light ? #050505 : #fefefe;
+ out property <color> dim: light ? #616161 : #9ca3af;
+ out property <color> line: light ? #d9d3c9 : #25282d;
+ out property <color> accent: light ? #e65bc4 : #01b36c;
+ out property <color> ink: light ? #9b257f : #35d996;
+ out property <color> tint: light ? #f8e0f1 : #0b2820;
+ out property <color> hover: light ? #e9e3db : #1d2026;
+}
+export component Label inherits Text {
+ color: Theme.text;
+ font-size: 13px;
+ vertical-alignment: center;
+ overflow: elide;
+}
+export component Muted inherits Label { color: Theme.dim; font-size: 12px; }
+export component Glyph inherits Image {
+ in property <color> tone: Theme.dim;
+ width: 17px; min-height: 17px; colorize: tone; image-fit: contain;
+}
+export component Act inherits Rectangle {
+ in property <string> title;
+ in property <image> icon;
+ in property <bool> selected;
+ in property <bool> primary;
+ in property <bool> plain;
+ in property <bool> expand;
+ in property <bool> enabled: true;
+ callback clicked;
+ forward-focus: key;
+ min-height: 34px; preferred-height: 35px;
+ min-width: title == "" ? 34px : line.min-width;
+ preferred-width: title == "" ? 35px : line.preferred-width;
+ horizontal-stretch: expand ? 1 : 0;
+ border-radius: 7px;
+ border-width: 1px;
+ border-color: key.has-focus ? Theme.ink : plain || primary || selected ? transparent : Theme.line;
+ background: tap.pressed ? Theme.line : primary ? (tap.has-hover ? Theme.accent.brighter(12%) : Theme.accent) : selected ? Theme.tint : tap.has-hover ? Theme.hover : plain ? transparent : Theme.tile;
+ opacity: enabled ? 1 : 0.45;
+ animate background {duration: Theme.motion ? 150ms : 0ms;}
+ property <color> fg: primary ? #04150e : selected ? Theme.ink : Theme.text;
+ line := HorizontalLayout {
+  padding-left: root.title == "" ? 7px : 11px; padding-right: self.padding-left;
+  spacing: 9px; alignment: root.expand && root.title!="" ? start : center;
+  if root.icon.width > 0: Glyph { source: root.icon; tone: root.primary || root.selected || tap.has-hover ? root.fg : Theme.dim; }
+  if root.title != "": Label { text: root.title; color: root.fg; font-size: 12.5px; font-weight: root.primary || root.selected ? 600 : 400; }
+  
+ }
+ key := FocusScope { enabled: root.enabled; key-pressed(e) => { if e.text == Key.Return || e.text == " " {root.clicked();return accept;}return reject;} }
+ tap := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked=>{root.clicked();} }
+}
+export component Field inherits Rectangle {
+ in-out property <string> value <=> entry.text;
+ in property <string> hint;
+ in property <bool> secret;
+ in property <image> icon;
+ callback submit;
+ forward-focus: entry;
+ public function focus-field(){entry.focus();}
+ height: 37px; min-width: 70px; horizontal-stretch: 1;
+ border-radius: 7px; border-width: 1px; border-color: entry.has-focus ? Theme.ink : Theme.line; background: Theme.bg;
+ HorizontalLayout { padding-left: 11px; padding-right: 10px; spacing: 8px;
+ if root.icon.width>0: Glyph { source:root.icon; }
+ Rectangle { horizontal-stretch: 1; clip:true;
+  if entry.text=="": Muted { x:0px; width:parent.width; horizontal-alignment:left; text: root.hint; }
+  entry := TextInput {x:0px;width:parent.width;horizontal-alignment:left;font-size: 13px; color:Theme.text; vertical-alignment:center; single-line:true; input-type: root.secret ? InputType.password : InputType.text; accepted=>{root.submit();} }
+ }
+ }
+}
+export component Panel inherits Rectangle {
+ background:Theme.surface; border-width:1px; border-color:Theme.line; border-radius:12px;
+}
+export component Rule inherits Rectangle {height:1px;background:Theme.line;}
+export component Chip inherits Rectangle {
+ in property <string> value;
+ in property <color> tone:Theme.ink;
+ height:25px; width: text.preferred-width + 18px; border-radius:6px; background:tone.transparentize(0.89);
+ text := Label { text:root.value; font-size:11px; font-weight:600; color:root.tone; horizontal-alignment:center;}
+}
+export component Stat inherits Rectangle {
+ in property <string> caption;
+ in property <string> number;
+ in property <image> icon;
+ in property <color> tint:Theme.ink;
+ horizontal-stretch:1; min-width:85px;
+ VerticalLayout { spacing:6px; alignment:center;
+ HorizontalLayout {spacing:7px; Glyph {source:root.icon;tone:root.tint;width:15px;min-height:15px;} Muted {text:root.caption;horizontal-stretch:1;} }
+ Label {text:root.number;font-size:26px;font-weight:600;}
+ }
+}
+export component Reader inherits Rectangle {
+ in property <string> body;
+ in property <bool> mono;
+ clip:true;
+ f := Flickable {content-height:max(self.height,content.preferred-height + 20px); content-width:self.width; 
+ content := TextInput { x:0;y:0;width:f.width - 10px; height:max(f.height,self.preferred-height);font-family:root.mono ? "JetBrains Mono" : "Be Vietnam Pro";font-size:13px; read-only:true; wrap:word-wrap;color:Theme.text; text:root.body;}
+ }
+ changed body => { f.content-y = 0; }
+ if f.content-height > f.height: Rectangle {x:parent.width - 4px;width:3px; y:-f.content-y * (f.height / f.content-height); height:f.height * (f.height / f.content-height); background:Theme.dim.transparentize(0.5);border-radius:2px;}
+}
+

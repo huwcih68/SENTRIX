@@ -1,0 +1,12 @@
+# Example only. Normally generated on first launch.
+active = "d412d1d6-dfc6-4c1c-ba95-47f903d1b735"
+vi = true
+light = false
+motion = true
+slim = false
+panel = true
+bottom = false
+
+[[spaces]]
+id = "d412d1d6-dfc6-4c1c-ba95-47f903d1b735"
+name = "Personal"

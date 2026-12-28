@@ -1,0 +1,397 @@
+import { ComboBox, ScrollView, Palette, ListView, AboutSlint } from "std-widgets.slint";
+import {Theme,Label,Muted,Glyph,Act,Field,Panel,Rule,Chip,Stat,Reader} from "components.slint";
+import "../assets/fonts/BeVietnamPro-Regular.ttf";
+import "../assets/fonts/BeVietnamPro-SemiBold.ttf";
+import "../assets/fonts/BeVietnamPro-Bold.ttf";
+import "../assets/fonts/JetBrainsMono[wght].ttf";
+export struct Row { title:string, hint:string, tag:string, key:string }
+component MenuItem inherits Act {
+ in property <int> index;
+ in property <int> page;
+ in property <bool> compact;
+ in property <string> caption;
+ title:compact ? "" : caption; selected:page==index; plain:true;expand:true;
+ height:35px; accessible-role:button; accessible-label:caption;
+}
+component Group inherits Muted {
+ font-size:10.5px;font-weight:600;letter-spacing:1px;height:26px;
+}
+component Entry inherits Rectangle {
+ in property <Row> data;
+ callback open;
+ height:63px; border-radius:7px; background:touch.has-hover ? Theme.hover : transparent;
+ HorizontalLayout {padding-left:10px;padding-right:10px;spacing:12px;
+ VerticalLayout {alignment:center;spacing:3px;horizontal-stretch:1;
+ Label {text:root.data.title;font-weight:600;}
+ Muted {text:root.data.hint;}
+ }
+ if root.data.tag != "":VerticalLayout {alignment:center; Chip {value:root.data.tag;tone:root.data.tag=="Critical" || root.data.tag=="High" ? #f47979 : root.data.tag=="Medium" ? #dfa14f : Theme.ink;}}
+ Glyph {source:@image-url("../assets/icons/chevron-right.svg");width:14px;}
+ }
+ touch:=TouchArea {mouse-cursor:pointer;clicked=>{root.open();}}
+}
+export component App inherits Window {
+ title:"SENTRIX"; icon:@image-url("../assets/logo.png");
+ min-width:860px; min-height:590px; preferred-width:1320px; preferred-height:820px;
+ default-font-family:"Be Vietnam Pro"; default-font-size:13px;
+ background:Theme.bg;
+ init => { Palette.color-scheme = ColorScheme.dark; }
+ changed light => {Palette.color-scheme = root.light ? ColorScheme.light : ColorScheme.dark;}
+ in-out property <bool> light <=> Theme.light;
+ in-out property <bool> vi <=> Theme.vi;
+ in-out property <bool> motion <=> Theme.motion;
+ in-out property <bool> slim;
+ in-out property <bool> panel:true;
+ in-out property <bool> bottom;
+ in-out property <bool> busy;
+ in-out property <bool> batch;
+ in-out property <bool> paused;
+ in-out property <bool> semantic;
+ in-out property <string> embedding;
+ in-out property <string> profile-id;
+ in-out property <string> custom-model;
+ in-out property <string> base-role:"Log Analyst";
+ in-out property <string> prompt;
+ in-out property <string> flow;
+ in-out property <[string]> roles;
+
+ in-out property <bool> offline:true;
+ in-out property <bool> rag;
+ in-out property <bool> live:true;
+ in-out property <int> page:0;
+ in-out property <int> dialog;
+ in-out property <string> draft;
+ in-out property <string> question;
+ in-out property <int> focus-chat;
+ in-out property <string> query;
+ in-out property <string> workspace;
+ in-out property <string> model;
+ in-out property <string> activity;
+ in-out property <string> notice;
+ in-out property <string> conversation;
+ in-out property <string> log;
+ in-out property <string> detail;
+ in-out property <string> detail-title;
+ in-out property <string> provider:"Ollama";
+ in-out property <string> endpoint;
+ in-out property <string> model-id;
+ in-out property <string> secret;
+ in-out property <string> options;
+ in-out property <string> models;
+ in-out property <string> role:"Orchestrator";
+ in-out property <string> format:"PDF";
+ in-out property <string> rule-kind:"IOC";
+ in-out property <string> current-status;
+ in-out property <string> filter:"All";
+ in-out property <string> chat-title;
+ in-out property <string> memory;
+ in-out property <string> cpu:"—";
+ in-out property <string> ram:"—";
+ in-out property <[float]> samples;
+ in-out property <[Row]> rows;
+ in-out property <[Row]> spaces;
+ in-out property <[Row]> threads;
+ in-out property <[string]> counts:["0","0","0","0","0","0","0","0","0","0"];
+ in-out property <int> offset;
+ in-out property <int> total;
+ in-out property <int> workspace-count;
+ in-out property <bool> pending-delete;
+ callback action(string,string);
+ property <bool> compact:slim || self.width<1060px;
+ property <bool> wide:panel && self.width>=1190px && self.height>=690px && page!=12 && page!=1;
+ property <[string]> names:[vi ? "Tổng quan" : "Dashboard",vi ? "Hội thoại AI" : "AI workspace",vi ? "Điều phối" : "Agents",vi ? "Phân tích mạng" : "Network",vi ? "Wi-Fi" : "Wireless",vi ? "Mối đe dọa" : "Threats",vi ? "Kiểm tra cấu hình" : "Security audit",vi ? "Điều tra số" : "Forensics",vi ? "Kho tri thức" : "Knowledge",vi ? "Bằng chứng" : "Evidence",vi ? "Báo cáo" : "Reports",vi ? "Lịch sử" : "History",vi ? "Cài đặt" : "Settings"];
+ public function go(i:int){page=i;dialog=0;offset=0;query="";filter="All";action("view","");}
+ public function search-now(){page=8;offset=0;action("search",query);}
+ public function shortcut(key:string){
+ if key=="b"{slim=!slim;}else if key=="j"{bottom=!bottom;}
+ else if key=="o"{action("import","");}else if key=="n"{go(1);action("new-chat","");}
+ else if key=="workspace"{draft="";dialog=2;}
+ else if key=="k"|| key=="f"{search.focus-field();}
+ else if key==","{go(12);}else if key=="l"{go(1);root.focus-chat+=1;}
+ else if key=="escape"{if dialog!=0{dialog=0;}else if busy{action("cancel","");}}
+ else if key=="s"{action("save","");}
+ else if key=="send" && page==1 && !busy{action("send",question);}
+ }
+ forward-focus:keys;
+ keys:=FocusScope {key-pressed(e)=>{
+ if e.text==Key.Escape {root.shortcut("escape");return accept;}
+ if e.text==Key.F11 {root.action("fullscreen","");return accept;}
+ if e.modifiers.control {
+ if e.text==Key.Return {root.shortcut("send");return accept;}
+ if e.modifiers.shift && (e.text=="N"||e.text=="n"){root.shortcut("workspace");return accept;}
+ if (e.text=="k"||e.text=="b"||e.text=="j"||e.text=="o"||e.text=="f"||e.text=="l"||e.text=="s"||e.text=="n"||e.text==","){root.shortcut(e.text);return accept;}
+ }return reject;
+ }
+ VerticalLayout {x:0px;y:0px;width:root.width;height:root.height;
+ Rectangle {height:59px;background:Theme.surface;
+ HorizontalLayout {padding-left:18px;padding-right:14px;padding-top:11px;padding-bottom:11px;spacing:10px;
+ Image {width:30px;image-fit:contain;source:@image-url("../assets/logo.svg");}
+ Label {text:"SENTRIX";font-size:17px;letter-spacing:2px;font-weight:700;width:113px;}
+ Act {icon:@image-url("../assets/icons/panel-left.svg");plain:true;clicked=>{root.slim=!root.slim;}}
+ Act {icon:@image-url("../assets/icons/chevron-down.svg");title:root.workspace;max-width:185px;plain:true;clicked=>{root.dialog=1;}}
+ Rectangle{horizontal-stretch:1;}
+ search:=Field {icon:@image-url("../assets/icons/search.svg");hint:root.vi?"Tìm trong kho tri thức     Ctrl+K":"Search knowledge     Ctrl+K";width:min(338px,root.width*0.29);value <=> root.query;submit=>{root.search-now();}}
+ Rectangle{horizontal-stretch:1;}
+ Act {icon:root.light ? @image-url("../assets/icons/moon.svg") : @image-url("../assets/icons/sun.svg");plain:true;clicked=>{root.light=!root.light;root.action("save","");}}
+ Act {icon:@image-url("../assets/icons/bell.svg");plain:true;selected:root.bottom;clicked=>{root.bottom=!root.bottom;}}
+ Act {icon:@image-url("../assets/icons/panel-right.svg");plain:true; selected:root.wide;clicked=>{root.panel=!root.panel;}}
+ }}
+ Rule{}
+ HorizontalLayout {
+ Rectangle {width:root.compact ? 64px : 210px;background:Theme.surface;
+ animate width {duration:root.motion ? 170ms : 0ms;}
+ VerticalLayout {padding:12px;spacing:8px;
+ Act {title:root.compact ? "" : root.vi?"Hội thoại mới":"New chat";icon:@image-url("../assets/icons/plus.svg");height:38px;primary:true;expand:true;clicked=>{root.shortcut("n");}}
+ ScrollView {horizontal-stretch:1;vertical-stretch:1;
+ VerticalLayout {spacing:3px;alignment:start;
+if !root.compact: Group { text: root.vi ? "  KHÔNG GIAN" : "  WORKSPACE"; }
+ MenuItem {index:0;caption:root.names[0];compact:root.compact;page:root.page;icon:@image-url("../assets/icons/layout-dashboard.svg");clicked=>{root.go(0);}}
+
+ MenuItem {index:1;caption:root.names[1];compact:root.compact;page:root.page;icon:@image-url("../assets/icons/messages-square.svg");clicked=>{root.go(1);}}
+
+ MenuItem {index:2;caption:root.names[2];compact:root.compact;page:root.page;icon:@image-url("../assets/icons/workflow.svg");clicked=>{root.go(2);}}
+if !root.compact: Group { text: root.vi ? "  PHÂN TÍCH" : "  ANALYSIS"; }
+ MenuItem {index:3;caption:root.names[3];compact:root.compact;page:root.page;icon:@image-url("../assets/icons/network.svg");clicked=>{root.go(3);}}
+
+ MenuItem {index:4;caption:root.names[4];compact:root.compact;page:root.page;icon:@image-url("../assets/icons/wifi.svg");clicked=>{root.go(4);}}
+
+ MenuItem {index:5;caption:root.names[5];compact:root.compact;page:root.page;icon:@image-url("../assets/icons/shield-alert.svg");clicked=>{root.go(5);}}
+
+ MenuItem {index:6;caption:root.names[6];compact:root.compact;page:root.page;icon:@image-url("../assets/icons/list-checks.svg");clicked=>{root.go(6);}}
+
+ MenuItem {index:7;caption:root.names[7];compact:root.compact;page:root.page;icon:@image-url("../assets/icons/fingerprint.svg");clicked=>{root.go(7);}}
+if !root.compact: Group { text: root.vi ? "  DỮ LIỆU" : "  LIBRARY"; }
+ MenuItem {index:8;caption:root.names[8];compact:root.compact;page:root.page;icon:@image-url("../assets/icons/library.svg");clicked=>{root.go(8);}}
+
+ MenuItem {index:9;caption:root.names[9];compact:root.compact;page:root.page;icon:@image-url("../assets/icons/folder-lock.svg");clicked=>{root.go(9);}}
+
+ MenuItem {index:10;caption:root.names[10];compact:root.compact;page:root.page;icon:@image-url("../assets/icons/files.svg");clicked=>{root.go(10);}}
+
+ MenuItem {index:11;caption:root.names[11];compact:root.compact;page:root.page;icon:@image-url("../assets/icons/history.svg");clicked=>{root.go(11);}}
+ } } Rule{}
+ MenuItem {index:12;caption:root.names[12];compact:root.compact;page:root.page;icon:@image-url("../assets/icons/settings.svg");clicked=>{root.go(12);}}
+ }}
+ Rectangle{width:1px;background:Theme.line;}
+ VerticalLayout {horizontal-stretch:1; width: root.width - (root.compact ? 64px : 210px) - 1px - (root.wide ? 252px : 0px);padding:root.width>1050px ? 23px : 15px;spacing:15px;
+ HorizontalLayout {height:40px;spacing:9px;
+ Label {text:root.names[root.page];font-size:23px;font-weight:700;horizontal-stretch:1;}
+ if root.page==12:Act {title:root.vi?"Giới thiệu":"About";icon:@image-url("../assets/icons/book-open.svg");clicked=>{root.dialog=14;}}
+ if root.page==2:Act {title:root.vi?"Tạo agent":"New agent";icon:@image-url("../assets/icons/plus.svg");clicked=>{root.profile-id="";root.prompt="";root.draft="";root.base-role="Log Analyst";root.custom-model="";root.dialog=12;}}
+ if root.busy && root.batch:Act {title:root.paused ? (root.vi?"Tiếp tục":"Resume") : (root.vi?"Tạm dừng":"Pause queue");clicked=>{root.action("pause","");}}
+ if root.busy:Act {title:root.vi?"Dừng":"Stop";icon:@image-url("../assets/icons/square.svg");clicked=>{root.action("cancel","");}}
+ if root.page==5:Act {title:root.vi?"Quy tắc":"Rules";clicked=>{root.action("rules","");}}
+ if root.page==10:ComboBox {width:170px;model:["PDF","DOCX","HTML","Markdown","JSON","CSV"];current-value <=> root.format;}
+ if root.page==10:Act {title:root.vi?"Xuất báo cáo":"Export report";icon:@image-url("../assets/icons/download.svg");primary:true;enabled:!root.busy && root.counts[0]!="0";clicked=>{root.action("export",root.format);}}
+ if root.page==1:Act {title:root.vi?"Lịch sử chat":"Conversations";icon:@image-url("../assets/icons/history.svg");clicked=>{root.dialog=3;}}
+ if root.page==1:Act {title:root.vi?"Chat mới":"New chat";icon:@image-url("../assets/icons/plus.svg");clicked=>{root.action("new-chat","");}}
+ if root.page!=12 && root.page!=10 && root.page!=1 && root.page!=11 && root.page!=2:Act {primary:true;icon:@image-url("../assets/icons/file-up.svg");title:root.vi?"Nhập tệp":"Import files";enabled:!root.busy;clicked=>{root.action("import","");}}
+ }
+ if root.page==2:Panel {height:110px;
+ VerticalLayout {padding:15px;spacing:8px;
+ HorizontalLayout {height:36px;spacing:8px;
+ Act {expand:true;title:"Orchestrator";selected:true;clicked=>{root.action("open","a:0");}}
+ Glyph {source:@image-url("../assets/icons/arrow-right.svg");}
+ Act {expand:true;title:root.vi?"Chuyên viên":"Specialist";clicked=>{root.go(1);}}
+ Glyph {source:@image-url("../assets/icons/arrow-right.svg");}
+ Act {expand:true;title:"Review";clicked=>{root.action("open","a:8");}}
+ }
+ Muted {text:root.flow=="" ? (root.vi?"Chọn vai trò tự động theo câu hỏi rồi kiểm tra bản nháp.":"Route the question to a specialist, then review the draft.") : root.flow;}
+ }}
+ if root.page==0:Panel {height:94px;
+ HorizontalLayout {padding:16px;spacing:10px;
+ Stat {caption:root.vi?"Phân tích":"Analyses";number:root.counts[0];icon:@image-url("../assets/icons/chart-no-axes-column.svg");}
+ Stat {caption:root.vi?"Phát hiện":"Findings";number:root.counts[1];icon:@image-url("../assets/icons/scan-line.svg");}
+ Stat {caption:root.vi?"Nghiêm trọng":"Critical";number:root.counts[2];icon:@image-url("../assets/icons/triangle-alert.svg");tint:#f78383;}
+ Stat {caption:"AI tokens";number:root.counts[3];icon:@image-url("../assets/icons/cpu.svg");}
+ }}
+ if root.page==0 && (!root.bottom || root.height>=760px):Panel {height:root.height<710px ? 103px : 166px;
+ VerticalLayout {padding:17px;spacing:10px;
+ HorizontalLayout {Label{text:root.vi?"Tài nguyên hệ thống":"System resources";font-weight:600;font-size:14px;horizontal-stretch:1;}Muted{text:"CPU   "+root.cpu+"     /     RAM   "+root.ram;}}
+ Rectangle {clip:true;vertical-stretch:1;
+ for i in 3:Rectangle {height:1px;y:i*parent.height/3;background:Theme.line;}
+ HorizontalLayout {spacing:2px;alignment:start;
+ for value in root.samples:Rectangle {width:(parent.width - 180px) / 90;
+ Rectangle {height:max(1px,parent.height*value/100);y:parent.height - self.height;background:@linear-gradient(180deg,Theme.ink,Theme.tint);border-radius:1px;}
+ }}
+ if root.samples.length==0:Muted {text:root.vi?"Đang đo CPU…":"Measuring CPU…";horizontal-alignment:center;}
+ }
+ }}
+ if root.page!=1 && root.page!=12:Panel {vertical-stretch:1;
+ VerticalLayout {padding:15px;spacing:8px;
+ HorizontalLayout {height:32px;spacing:6px;
+ Label {horizontal-stretch:1;font-size:14px;font-weight:600;text:root.page==0 ? (root.vi?"Hoạt động gần đây":"Recent activity") : root.page==2 ? (root.vi?"Vai trò và quy trình":"Roles and workflow") : root.page==5 ? (root.vi?"Phát hiện":"Findings") : root.page==10 ? (root.vi?"Phạm vi báo cáo":"Report scope") : root.page==11 ? (root.vi?"Nhật ký thực thi":"Execution log") : root.page==8 && root.query!="" ? (root.vi?"Kết quả tìm kiếm":"Search results") : (root.vi?"Dữ liệu đã nhập":"Imported data");}
+ if root.page==5:ComboBox {width:165px;model:["All","Critical","High","Medium","Low","Informational"];current-value <=> root.filter;selected(v)=>{root.offset=0;root.action("view","");}}
+ if root.page==0:Act {plain:true;title:root.vi?"Xem tất cả":"View all";icon:@image-url("../assets/icons/arrow-up-right.svg");clicked=>{root.go(9);}}
+ if root.page==8 && root.query!="":Act {title:root.vi?"Xóa lọc":"Clear";clicked=>{root.go(8);}}
+ if root.total>25:Act {icon:@image-url("../assets/icons/arrow-left.svg");enabled:root.offset>0;clicked=>{root.offset -=25;root.action("view","");}}
+ if root.total>25:Muted {text:(root.offset+1)+"–"+min(root.total,root.offset+25)+" / "+root.total;}
+ if root.total>25:Act {icon:@image-url("../assets/icons/arrow-right.svg");enabled:root.offset+25<root.total;clicked=>{root.offset+=25;root.action("view","");}}
+ }
+ Rule{}
+ if root.rows.length>0:ListView {for item in root.rows:Entry {data:item;open=>{root.action("open",item.key);}}}
+ if root.rows.length==0:Rectangle {vertical-stretch:1;
+ VerticalLayout {alignment:center;spacing:8px;
+ HorizontalLayout {alignment:center;height:34px; Glyph {width:32px;source:@image-url("../assets/icons/file-search.svg");tone:Theme.ink;}}
+ Label {horizontal-alignment:center;font-weight:600;text:root.vi?"Chưa có kết quả":"No results yet";}
+ Muted {horizontal-alignment:center;text:root.page==8 && root.query!="" ? (root.vi?"Thử từ khóa khác.":"Try another search.") : root.vi?"Nhập PCAP, log, cấu hình hoặc tài liệu để bắt đầu.":"Import a capture, log, configuration or document to start.";}
+ }
+ }
+ }}
+
+ if root.page==1:Rectangle {vertical-stretch:1; 
+ VerticalLayout {spacing:12px;
+ Panel {vertical-stretch:1;
+ VerticalLayout {padding:17px;spacing:10px;
+ HorizontalLayout {height:35px;spacing:8px;
+ Label {text:root.chat-title=="" ? (root.vi?"Hội thoại mới":"New chat") : root.chat-title;font-weight:600;horizontal-stretch:1;}
+ ComboBox {model:root.roles;current-value <=> root.role;width:190px;}
+ }
+ Rule{}
+ Reader {vertical-stretch:1;body:root.conversation=="" ? (root.vi?"Nhập câu hỏi để trao đổi với AI. Câu trả lời cần được kiểm chứng.":"Ask a question. Verify AI responses against the evidence.") : root.conversation;}
+ HorizontalLayout {height:35px;spacing:6px;
+ Act {plain:true;title:root.model;icon:@image-url("../assets/icons/settings.svg");clicked=>{root.go(12);}}
+ Rectangle { horizontal-stretch:1; }
+ Act {plain:true;title:root.vi?"Tạo lại":"Retry";enabled:!root.busy && root.conversation!="";icon:@image-url("../assets/icons/refresh-cw.svg");clicked=>{root.action("retry","");}}
+ Act {plain:true;title:root.vi?"Xuất chat":"Export";enabled:root.conversation!="";clicked=>{root.action("chat-export","");}}
+ }
+ }}
+ HorizontalLayout {spacing:8px;height:38px;
+ Act {selected:root.rag;title:"RAG";icon:@image-url("../assets/icons/library.svg");clicked=>{root.rag=!root.rag;}}
+ chat-input:=Field { in property <int> request:root.focus-chat; changed request => {self.focus-field();}hint:root.vi?"Nhập câu hỏi…":"Message the analyst…";value <=> root.question;submit=>{root.shortcut("send");}}
+ Act {primary:true;icon:@image-url("../assets/icons/send-horizontal.svg");title:root.vi?"Gửi":"Send";enabled:!root.busy && root.question!="";clicked=>{root.shortcut("send");}}
+ }
+ Muted {text:root.rag ? (root.vi?"Sẽ xem trước tối đa 3 trích đoạn trước khi gửi.":"Preview up to 3 excerpts before sending.") : (root.vi?"Không tự động đính kèm tài liệu.":"Documents are not attached automatically.");}
+ }}
+ if root.page==12:ScrollView {vertical-stretch:1;
+ VerticalLayout {alignment:start;spacing:13px;
+ Panel {VerticalLayout {padding:16px;spacing:10px;
+ Label {text:root.vi?"Giao diện và quyền riêng tư":"Appearance and privacy";font-size:15px;font-weight:600;}
+ HorizontalLayout {spacing:8px;
+ Act {title:root.light ? (root.vi?"Sáng":"Light") : (root.vi?"Tối":"Dark");icon:@image-url("../assets/icons/sun.svg");clicked=>{root.light=!root.light;}}
+ Act {title:root.vi?"Tiếng Việt":"English";clicked=>{root.vi=!root.vi;}}
+ Act {title:root.vi?"Chuyển động":"Motion";selected:root.motion;clicked=>{root.motion=!root.motion;}}
+ Act {title:root.vi?"Ngoại tuyến":"Offline";selected:root.offline;clicked=>{root.offline=!root.offline;}}
+ }
+ Muted {text:root.vi?"Ngoại tuyến chặn mọi yêu cầu AI, kể cả máy chủ cục bộ.":"Offline blocks all AI requests, including local endpoints.";}
+ }}
+ Panel {VerticalLayout {padding:16px;spacing:10px;
+ HorizontalLayout {spacing:10px;Label {text:root.vi?"Nhà cung cấp AI":"AI provider";font-weight:600;font-size:15px;horizontal-stretch:1;}
+ ComboBox {model:["Ollama","LM Studio","OpenAI","Anthropic","Gemini","DeepSeek","OpenAI-compatible","Custom"];current-value <=> root.provider;selected(v)=>{root.secret="";root.action("preset",v);}}
+ }
+ HorizontalLayout {spacing:8px; Field {value <=> root.endpoint;hint:"Base URL";} Field {value <=> root.model-id;hint:"Model ID";}}
+ Field {value <=> root.secret;hint:root.vi?"API key · chỉ lưu trong kho khóa hệ điều hành":"API key · OS credential vault only";secret:true;}
+ Muted {text:root.vi?"Nhiệt độ / token đầu ra / ngữ cảnh / giây / thử lại / ngân sách":"Temperature / output tokens / context / seconds / retries / budget";}
+ HorizontalLayout {spacing:8px;
+ Field {value <=> root.options;hint:"0.2 / 1024 / 8192 / 90 / 1 / 8192";}
+ Act {title:"Streaming";selected:root.live;clicked=>{root.live=!root.live;}}
+ }
+ HorizontalLayout {spacing:8px;alignment:start;
+ Act {title:root.vi?"Kiểm tra và lấy model":"Test and list models";enabled:!root.busy;clicked=>{root.action("models","");}}
+ Act {title:root.vi?"Xóa khóa":"Delete key";clicked=>{root.dialog=9;}}
+ Act {title:root.vi?"Lưu cài đặt":"Save settings";primary:true;clicked=>{root.action("settings","");}}
+ }
+ if root.models!="":Reader {height:88px;body:root.models;}
+ }}
+ Panel {VerticalLayout {padding:16px;spacing:8px;
+ Label {text:root.vi?"Tìm kiếm ngữ nghĩa · Ollama":"Semantic search · Ollama";font-weight:600;}
+ HorizontalLayout {spacing:8px;
+ Field {value <=> root.embedding;hint:"Embedding model ID";changed value=>{root.semantic=false;}}
+ Act {title:root.vi?"Lập chỉ mục":"Index documents";enabled:!root.offline && root.embedding!="" && !root.busy;clicked=>{root.dialog=13;}}
+ if root.semantic:Act {title:root.vi?"Tắt":"Disable";clicked=>{root.semantic=false;}}
+ }
+ Rule{}
+ Label {text:root.vi?"Ghi nhớ trong không gian này":"Workspace memory";font-weight:600;}
+ Field {hint:root.vi?"Ghi chú cục bộ, không gửi tự động":"Local note, never sent automatically";value <=> root.memory;}
+ HorizontalLayout {spacing:8px;alignment:start;
+ Act {title:root.vi?"Lưu ghi chú":"Save note";clicked=>{root.action("note","");}}
+ Act {title:root.vi?"Xóa":"Clear";clicked=>{root.memory="";root.action("note","");}}
+ Act {plain:true;title:"SENTRIX  0.1.0   ·   Made with Slint";clicked=>{root.dialog=14;}}
+ }
+ }}
+ }}
+ }
+ if root.wide:Rectangle {width:252px;background:Theme.surface;
+ VerticalLayout {padding:17px;spacing:16px;
+ HorizontalLayout {height:34px;Label {text:root.vi?"Hoạt động":"Activity";font-size:15px;font-weight:600;horizontal-stretch:1;}
+ Act {plain:true;icon:@image-url("../assets/icons/x.svg");clicked=>{root.panel=false;}}}
+ HorizontalLayout {spacing:8px;height:24px;Rectangle {width:8px;Rectangle{width:7px;height:7px;border-radius:4px;background:root.busy ? Theme.accent : Theme.dim;}}
+ Label {text:root.activity;horizontal-stretch:1;}}
+ Rule{}
+ Label {text:root.vi?"Mức độ phát hiện":"Findings by severity";font-weight:600;}
+ for name[i] in (root.vi ? ["Nghiêm trọng","Cao","Trung bình","Thấp","Thông tin"] : ["Critical","High","Medium","Low","Info"]):VerticalLayout {height:30px;spacing:5px;
+ HorizontalLayout {Muted {text:name;horizontal-stretch:1;}Label {text:root.counts[i+4];font-weight:600;}}
+ Rectangle {height:4px;background:Theme.line;border-radius:2px;
+ Rectangle {x:0px;width:parent.width*root.counts[i+4].to-float()/max(1,root.counts[1].to-float());background:i==0 ? #f27981 : i==1 ? #ee9a65 : i==2 ? #e5c368 : i==3 ? #6ca4e5 : Theme.ink;border-radius:2px;}
+ }}
+ Rule{}
+ Label {text:root.vi?"Nhật ký gần đây":"Recent log";font-weight:600;}
+ Reader {body:root.log;vertical-stretch:1;}
+ Act {plain:true;expand:true;icon:@image-url("../assets/icons/history.svg");title:root.vi?"Mở lịch sử":"View history";clicked=>{root.go(11);}}
+ }}
+ }
+ if root.bottom:Rectangle {height:115px;background:Theme.surface;
+ VerticalLayout {padding:10px;spacing:5px;
+ Label {text:root.vi?"Nhật ký thực thi":"Execution log";font-weight:600;}
+ Reader {mono:true;body:root.log;vertical-stretch:1;}
+ }}
+ Rule{}
+ Rectangle {height:31px;background:Theme.surface;
+ HorizontalLayout {padding-left:14px;padding-right:14px;spacing:14px;
+ Glyph {source:@image-url("../assets/icons/database.svg");width:13px;tone:Theme.ink;}
+ Muted {text:root.offline ? (root.vi?"Ngoại tuyến":"Offline") : root.model;}
+ Label {text:root.notice;color:Theme.ink;font-size:11px;horizontal-stretch:1;}
+ Muted {text:"CPU "+root.cpu+"    RAM "+root.ram+"     ·     "+root.counts[3]+" tokens";}
+ }}
+ }
+ }
+ if root.dialog>0:Rectangle {background:#00000088;
+ TouchArea {clicked=>{root.dialog=0;}}
+ Panel {x:(root.width - self.width)/2;y:(root.height - self.height)/2;width:min(root.width - 60px,root.dialog==4 || root.dialog==5 || root.dialog==7 || root.dialog==8 ? 770px : 550px);
+ height:min(root.height - 80px,root.dialog==2 || root.dialog==6 || root.dialog==9 || root.dialog==10 ? 200px : 545px);
+ TouchArea{}
+ VerticalLayout {padding:21px;spacing:12px;
+ HorizontalLayout {height:34px;Label {text:root.dialog==14 ? "SENTRIX   0.1.0" : root.dialog==13 ? "Ollama · 127.0.0.1:11434" : root.dialog==12 ? "Agent" : root.dialog==1 ? (root.vi?"Không gian làm việc":"Workspaces") : root.dialog==2 ? (root.vi?"Tạo không gian":"Create workspace") : root.dialog==3 ? (root.vi?"Hội thoại":"Conversations") : root.dialog==6 ? (root.vi?"Đổi tên":"Rename") : root.dialog==9 ? (root.vi?"Xóa khóa API đã lưu?":"Delete stored API key?") : root.dialog==10 ? (root.vi?"Xóa dữ liệu đã chọn?":"Delete selected data?") : root.detail-title;font-size:17px;font-weight:600;horizontal-stretch:1;}
+ Act {plain:true;icon:@image-url("../assets/icons/x.svg");clicked=>{root.dialog=0;}}}
+ Rule{}
+ if root.dialog==12:VerticalLayout {spacing:10px;alignment:start;
+ Field {value <=> root.draft;hint:root.vi?"Tên agent":"Agent name";}
+ ComboBox {model:["Orchestrator","Network Analyst","Wireless Security","Log Analyst","Threat Detection","Security Audit","Forensics","Report","Review"];current-value <=> root.base-role;}
+ Field {value <=> root.custom-model;hint:root.vi?"Model ID · để trống để dùng mặc định":"Model ID · blank for default";}
+ Field {value <=> root.prompt;hint:root.vi?"Hướng dẫn bổ sung":"Additional instructions";}
+ Muted {text:root.vi?"Dùng nhà cung cấp hiện tại và quyền chỉ đọc.":"Current provider and read-only permissions apply.";}
+ Act {primary:true;title:root.vi?"Lưu agent":"Save agent";clicked=>{root.action("profile",root.draft);}}
+ if root.profile-id!="":Act {title:root.vi?"Xóa agent":"Delete agent";clicked=>{root.action("delete-profile","");}}
+ }
+ if root.dialog==14:AboutSlint {vertical-stretch:1;}
+ if root.dialog==13:Reader {vertical-stretch:1;body:root.vi?"Gửi văn bản đã lập chỉ mục và các truy vấn tìm kiếm trong phiên này tới Ollama trên máy này. Máy chủ có thể chuyển tiếp dữ liệu ra ngoài. Chỉ tiếp tục khi tin cậy cấu hình của máy chủ.":"Send indexed text and search queries this session to local Ollama. The server can forward data. Continue only if you trust its configuration.";}
+ if root.dialog==13:Act {title:root.vi?"Cho phép":"Allow";primary:true;clicked=>{root.action("embed","");}}
+ if root.dialog==1 || root.dialog==3:ListView {for item in (root.dialog==1 ? root.spaces : root.threads):Entry {data:item;open=>{root.action(root.dialog==1 ? "switch" : "thread",item.key);}}}
+ if root.dialog==1:Act {title:root.vi?"Tạo không gian":"New workspace";primary:true;icon:@image-url("../assets/icons/folder-plus.svg");clicked=>{root.shortcut("workspace");}}
+ if root.dialog==3:HorizontalLayout {spacing:7px;alignment:start;
+ Act {title:root.vi?"Đổi tên chat hiện tại":"Rename current";clicked=>{root.draft=root.chat-title;root.dialog=6;}}
+ Act {title:root.vi?"Ghim / Bỏ ghim":"Toggle pin";clicked=>{root.action("pin","");}}
+ Act {title:root.vi?"Xóa chat":"Delete chat";clicked=>{root.dialog=10;root.pending-delete=false;}}
+ }
+ if root.dialog==2 || root.dialog==6:Field {value <=> root.draft;hint:root.vi?"Tên":"Name";submit=>{root.action(root.dialog==2 ? "create" : "rename",root.draft);}}
+ if root.dialog==2 || root.dialog==6:Act {title:root.vi?"Lưu":"Save";primary:true;clicked=>{root.action(root.dialog==2 ? "create" : "rename",root.draft);}}
+ if root.dialog==4 || root.dialog==5 || root.dialog==7 || root.dialog==8 || root.dialog==11:Reader {body:root.detail;vertical-stretch:1;mono:root.dialog==4;}
+ if root.dialog==4:HorizontalLayout {spacing:8px;alignment:start;
+ Act {title:root.vi?"Xem văn bản":"Read text";clicked=>{root.action("text","");}}
+ Act {title:root.vi?"Xóa khỏi kho":"Remove";icon:@image-url("../assets/icons/trash-2.svg");clicked=>{root.pending-delete=true;root.dialog=10;}}
+ }
+ if root.dialog==5:HorizontalLayout {spacing:8px;
+ ComboBox {model:["Open","Investigating","Confirmed","False Positive","Resolved"];current-value <=> root.current-status;}
+ Act {title:root.vi?"Cập nhật":"Update";primary:true;clicked=>{root.action("status",root.current-status);}}
+ }
+ if root.dialog==7:Act {primary:true;title:root.vi?"Cho phép gửi":"Approve and send";clicked=>{root.action("approve","");}}
+ if root.dialog==8:HorizontalLayout {spacing:8px;
+ ComboBox {model:["IOC","CVE","Sigma","YARA"];current-value <=> root.rule-kind;}
+ Act {title:root.vi?"Nhập quy tắc":"Import rule";clicked=>{root.action("add-rule",root.rule-kind);}}
+ Act {title:root.vi?"Bỏ quy tắc cuối":"Remove last rule";clicked=>{root.action("remove-rule","");}}
+ }
+ if root.dialog==9 || root.dialog==10:Act {title:root.vi?"Xác nhận xóa":"Confirm delete";clicked=>{root.action(root.dialog==9 ? "del-key" : root.pending-delete ? "remove" : "delete","");}}
+ }
+ }
+ }
+}
+

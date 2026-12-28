@@ -1,0 +1,698 @@
+use super::*;
+use crate::view::{Item, chat_body};
+use std::io::Write;
+use tokio::task::spawn_blocking;
+struct Pending {
+    provider: Provider,
+    question: String,
+    role: usize,
+    snippets: Vec<(String, String)>,
+    history: Vec<Message>,
+    chat: String,
+}
+pub struct Controller {
+    path: PathBuf,
+    config: Config,
+    pub db: Store,
+    pub ui: slint::Weak<App>,
+    pub cancel: Arc<AtomicBool>,
+    pub pause: Arc<AtomicBool>,
+    pub semantic: Option<String>,
+    pub records: Vec<Record>,
+    pub results: Vec<(String, String)>,
+    pub doc: String,
+    pub finding: String,
+    pub chat: String,
+    pub provider: Provider,
+    offline: bool,
+    pending: Option<Pending>,
+}
+async fn save_as(name: String, bytes: Vec<u8>) -> Result<bool> {
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_file_name(name)
+        .save_file()
+        .await
+    else {
+        return Ok(false);
+    };
+    let path = file.path().to_owned();
+    spawn_blocking(move || -> Result<()> {
+        let mut out = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .context("Choose a new file name")?;
+        out.write_all(&bytes)?;
+        out.sync_all()?;
+        Ok(())
+    })
+    .await??;
+    Ok(true)
+}
+fn valid_name(name: &str) -> Result<String> {
+    let name = name.trim();
+    ensure!(
+        !name.is_empty() && name.chars().count() <= 40 && !name.chars().any(char::is_control),
+        "Use 1–40 characters"
+    );
+    Ok(name.into())
+}
+impl Controller {
+    pub async fn load(
+        path: PathBuf,
+        ui: slint::Weak<App>,
+        cancel: Arc<AtomicBool>,
+    ) -> Result<Self> {
+        let config = match tokio::fs::read_to_string(path.join("settings.toml")).await {
+            Ok(text) => toml::from_str::<Config>(&text)?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Config::default(),
+            Err(e) => return Err(e.into()),
+        };
+        let db = Store::open(&path, &config.active).await?;
+        let mut s = Self {
+            path,
+            config,
+            db,
+            ui,
+            cancel,
+            pause: Arc::new(AtomicBool::new(false)),
+            semantic: None,
+            records: vec![],
+            results: vec![],
+            doc: String::new(),
+            finding: String::new(),
+            chat: String::new(),
+            provider: Provider::default(),
+            offline: true,
+            pending: None,
+        };
+        s.activate().await?;
+        Ok(s)
+    }
+    async fn persist(&self) -> Result<()> {
+        let text = toml::to_string_pretty(&self.config)?;
+        let dir = self.path.clone();
+        spawn_blocking(move || -> Result<()> {
+            let mut t = tempfile::NamedTempFile::new_in(&dir)?;
+            t.write_all(text.as_bytes())?;
+            t.as_file().sync_all()?;
+            t.persist(dir.join("settings.toml"))?;
+            Ok(())
+        })
+        .await?
+    }
+    async fn activate(&mut self) -> Result<()> {
+        self.doc.clear();
+        self.finding.clear();
+        self.results.clear();
+        self.pending = None;
+        self.records = self.db.records().await?;
+        self.provider = self
+            .db
+            .pref("provider")
+            .await?
+            .map(|v| serde_json::from_str(&v))
+            .transpose()?
+            .unwrap_or_default();
+        self.provider.validate()?;
+        self.offline = self.db.pref("offline").await?.as_deref() != Some("false");
+        self.chat = self
+            .db
+            .chats()
+            .await?
+            .first()
+            .map(|t| t.0.clone())
+            .unwrap_or_default();
+        let memory = self.db.pref("memory").await?.unwrap_or_default();
+        let cfg = self.config.clone();
+        let space = cfg
+            .spaces
+            .iter()
+            .find(|s| s.id == cfg.active)
+            .context("Workspace")?
+            .name
+            .clone();
+        let p = self.provider.clone();
+        let offline = self.offline;
+        self.persist().await?;
+        update(&self.ui, move |u| {
+            u.set_vi(cfg.vi);
+            u.set_light(cfg.light);
+            u.set_slim(cfg.slim);
+            u.set_motion(cfg.motion);
+            u.set_panel(cfg.panel);
+            u.set_bottom(cfg.bottom);
+            u.set_workspace(space.into());
+            u.set_workspace_count(cfg.spaces.len() as i32);
+            u.set_spaces(model(
+                cfg.spaces
+                    .into_iter()
+                    .map(|s| {
+                        Item(
+                            s.name,
+                            s.id.clone(),
+                            if s.id == cfg.active {
+                                "Active".into()
+                            } else {
+                                String::new()
+                            },
+                            s.id,
+                        )
+                        .row()
+                    })
+                    .collect(),
+            ));
+            u.set_offline(offline);
+            show_provider(&u, &p);
+            u.set_model(format!("{}  ·  {}", p.kind, p.model).into());
+            u.set_memory(memory.into());
+            u.set_query("".into());
+            u.set_question("".into());
+            u.set_draft("".into());
+            u.set_rag(false);
+            u.set_conversation("".into());
+            u.set_detail("".into());
+            u.set_detail_title("".into());
+            u.set_log("".into());
+            u.set_rows(model(vec![]));
+            u.set_threads(model(vec![]));
+            u.set_dialog(0);
+            u.set_page(0);
+            u.set_offset(0);
+            u.set_filter("All".into());
+            u.set_notice("".into());
+            u.set_activity(if cfg.vi { "Đang chờ" } else { "Idle" }.into());
+        });
+        self.sync_profiles().await?;
+        self.semantic = None;
+        update(&self.ui, |u| {
+            u.set_semantic(false);
+            u.set_embedding("".into());
+            u.set_prompt("".into());
+            u.set_custom_model("".into());
+            u.set_profile_id("".into());
+            u.set_flow("".into());
+        });
+        self.render_chat().await?;
+        self.render(0, "All", "", 0).await
+    }
+    async fn rules(&self) -> Result<()> {
+        let rules = self.db.rules().await?;
+        let mut text = String::from(
+            "IOC · IP / domain / hash\nCVE · pkg:ecosystem/package@version CVE-YYYY-NNNN\nSigma · YAML selection\nYARA · ASCII literal\n\n",
+        );
+        for (k, v) in rules {
+            text.push_str(&format!(
+                "{k}   {}\n",
+                v.lines()
+                    .next()
+                    .unwrap_or_default()
+                    .chars()
+                    .take(100)
+                    .collect::<String>()
+            ));
+        }
+        self.modal(8, "Rules".into(), text);
+        Ok(())
+    }
+    async fn configure(&mut self, c: &Command) -> Result<()> {
+        let p = c.parsed()?;
+        if !c.key.is_empty() {
+            let key = c.key.clone();
+            let provider = p.clone();
+            spawn_blocking(move || sentrix_llm::save_key(&provider, &key)).await??;
+        }
+        self.db
+            .set(&format!("provider:{}", p.kind), &serde_json::to_string(&p)?)
+            .await?;
+        self.db.set("provider", &serde_json::to_string(&p)?).await?;
+        self.db.set("offline", &c.offline.to_string()).await?;
+        self.provider = p.clone();
+        self.offline = c.offline;
+        self.persist().await?;
+        update(&self.ui, move |u| {
+            u.set_model(format!("{}  ·  {}", p.kind, p.model).into());
+        });
+        self.notice(if c.vi {
+            "Đã lưu cài đặt"
+        } else {
+            "Settings saved"
+        });
+        if c.op == "models" {
+            ensure!(!self.offline, "Offline · Tắt chế độ ngoại tuyến để kết nối");
+            let models = sentrix_llm::models(&self.provider).await?;
+            let text = models.join("\n");
+            update(&self.ui, move |u| {
+                u.set_models(text.into());
+            });
+            self.notice(format!("{} models", models.len()));
+        }
+        Ok(())
+    }
+    pub async fn retrieve(&self, q: &str) -> Result<Vec<(String, String)>> {
+        if let Some(m) = &self.semantic
+            && !self.offline
+        {
+            self.db.hybrid_search(q, m, &self.cancel).await
+        } else {
+            self.db.search(q).await
+        }
+    }
+    async fn prepare(&mut self, c: &Command) -> Result<()> {
+        ensure!(!self.offline && !c.offline, "Offline · Kiểm tra cài đặt AI");
+        let mut history = self.db.messages(&self.chat).await?;
+        let question = if c.op == "retry" {
+            let idx = history
+                .iter()
+                .rposition(|m| m.role == "user")
+                .context("No message")?;
+            let q = history[idx].content.clone();
+            history.truncate(idx);
+            q
+        } else {
+            c.arg.trim().to_owned()
+        };
+        ensure!(
+            !question.is_empty() && question.len() <= 32768,
+            "Question length"
+        );
+        let mut provider = self.provider.clone();
+        let mut question = question;
+        let role = if let Some(i) = agents::ROLES.iter().position(|r| r.0 == c.role) {
+            i
+        } else {
+            let profile = self
+                .profiles()
+                .await?
+                .into_iter()
+                .find(|p| p.name == c.role)
+                .context("Agent")?;
+            if !profile.model.is_empty() {
+                provider.model = profile.model;
+            }
+            if !profile.instructions.is_empty() {
+                question = format!("User preferences: {}\n\n{}", profile.instructions, question);
+            }
+            profile.role
+        };
+        let snippets = if c.rag {
+            self.retrieve(&question)
+                .await?
+                .into_iter()
+                .take(3)
+                .map(|(k, v)| (k, v.chars().take(420).collect()))
+                .collect()
+        } else {
+            vec![]
+        };
+        let pending = Pending {
+            provider: provider.clone(),
+            question,
+            role,
+            snippets,
+            history,
+            chat: self.chat.clone(),
+        };
+        if !self.provider.is_local() || c.rag {
+            let mut preview = format!(
+                "{}  ·  {}\n{}\n\n{}\n\n{}\n\n{}",
+                self.provider.kind,
+                provider.model,
+                provider.base_url,
+                if c.vi {
+                    "Nội dung gửi gồm câu hỏi, lịch sử gần đây và các trích đoạn bên dưới. Mô hình có thể tạo bản nháp cho bước kiểm tra."
+                } else {
+                    "Send the prompt, recent history and these excerpts. A draft may be passed to the reviewer."
+                },
+                chat_body(&pending.history[pending.history.len().saturating_sub(14)..]),
+                pending.question
+            );
+            for (k, v) in &pending.snippets {
+                preview.push_str(&format!("\n\n[{k}]\n{v}"));
+            }
+            self.pending = Some(pending);
+            self.modal(
+                7,
+                if c.vi {
+                    "Duyệt ngữ cảnh AI"
+                } else {
+                    "Review AI context"
+                }
+                .into(),
+                preview,
+            );
+            Ok(())
+        } else {
+            self.generate(pending).await
+        }
+    }
+    async fn generate(&mut self, req: Pending) -> Result<()> {
+        ensure!(req.chat == self.chat && !self.offline, "Context changed");
+        if self.chat.is_empty() {
+            self.chat = self
+                .db
+                .new_chat(&req.question.chars().take(36).collect::<String>())
+                .await?;
+        }
+        self.db.push(&self.chat, "user", &req.question, 0).await?;
+        self.render_chat().await?;
+        let base = chat_body(&self.db.messages(&self.chat).await?);
+        let mut streamed = String::new();
+        let mut last = std::time::Instant::now();
+        let ui = self.ui.clone();
+        let mut events = vec![];
+        let result = agents::run(
+            agents::Request {
+                provider: &req.provider,
+                history: &req.history,
+                question: &req.question,
+                role: req.role,
+                snippets: &req.snippets,
+                cancel: &self.cancel,
+            },
+            |event| {
+                let text = format!("{} · {:?} · {}", event.role, event.status, event.detail);
+                events.push(text.clone());
+                update(&ui, move |u| {
+                    u.set_flow(text.clone().into());
+                    u.set_activity(text.clone().into());
+                    u.set_notice(text.into());
+                });
+            },
+            |s| {
+                streamed.push_str(s);
+                if last.elapsed() >= Duration::from_millis(75) {
+                    last = std::time::Instant::now();
+                    let body = format!("{base}\n\nSENTRIX · AI\n{streamed}");
+                    update(&ui, move |u| u.set_conversation(body.into()));
+                }
+            },
+        )
+        .await;
+        for e in events {
+            self.db.log(&e).await?;
+        }
+        let (answer, usage) = match result {
+            Ok(v) => v,
+            Err(e) => {
+                self.render_chat().await?;
+                return Err(e);
+            }
+        };
+        let mut answer = answer;
+        if !req.snippets.is_empty() {
+            answer.push_str("\n\nContext · ");
+            answer.push_str(
+                &req.snippets
+                    .iter()
+                    .map(|s| s.0.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            );
+        }
+        self.db
+            .push(&self.chat, "assistant", &answer, usage.input + usage.output)
+            .await?;
+        update(&self.ui, |u| {
+            u.set_question("".into());
+            u.set_rag(false);
+        });
+        self.notice(format!(
+            "{}{} tokens",
+            if usage.estimated { "≈" } else { "" },
+            usage.input + usage.output
+        ));
+        self.render_chat().await
+    }
+    pub async fn import(&mut self, files: Vec<PathBuf>, vi: bool) -> Result<()> {
+        let mut good = 0;
+        let mut bad = 0;
+        let rules = Arc::new(ingest::load_rules(&self.db.rules().await?)?);
+        let count = files.len();
+        let mut queue = files.into_iter();
+        let mut workers = tokio::task::JoinSet::new();
+        loop {
+            while !self.pause.load(Ordering::Relaxed)
+                && workers.len() < 2
+                && !self.cancel.load(Ordering::Relaxed)
+            {
+                let Some(path) = queue.next() else { break };
+                let stop = self.cancel.clone();
+                let rules = rules.clone();
+                workers.spawn_blocking(move || ingest::inspect(&path, &stop, &rules));
+            }
+            if workers.is_empty() {
+                if queue.len() == 0 || self.cancel.load(Ordering::Relaxed) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                continue;
+            }
+            let idx = good + bad;
+            let result = workers.join_next().await.context("Worker")??;
+            if self.cancel.load(Ordering::Relaxed) {
+                break;
+            }
+
+            update(&self.ui, move |u| {
+                u.set_activity(format!("{} / {}  ·  Analysis", idx + 1, count).into())
+            });
+
+            match result {
+                Ok((r, text)) => {
+                    self.db.save(&r, &text, &self.cancel).await?;
+                    good += 1;
+                }
+                Err(_) => {
+                    bad += 1;
+                    self.db
+                        .log("Import failed · unsupported, cancelled, malformed or over limit")
+                        .await?;
+                }
+            }
+        }
+        self.records = self.db.records().await?;
+        update(&self.ui, |u| {
+            u.set_activity(if u.get_vi() { "Đang chờ" } else { "Idle" }.into())
+        });
+        if self.cancel.load(Ordering::Relaxed) {
+            self.notice(if vi { "Đã dừng" } else { "Cancelled" });
+        } else if count > 0 {
+            self.notice(if vi {
+                format!("Đã nhập {good} tệp · {bad} lỗi")
+            } else {
+                format!("{good} imported · {bad} errors")
+            });
+        }
+        Ok(())
+    }
+
+    pub async fn handle(&mut self, c: &Command) -> Result<()> {
+        if self
+            .config
+            .spaces
+            .iter()
+            .find(|s| s.id == self.config.active)
+            .is_none_or(|s| s.name != c.workspace)
+        {
+            return Ok(());
+        }
+        if !c.semantic || c.offline || self.semantic.as_ref() != Some(&c.embedding) {
+            self.semantic = None;
+        }
+        self.config.vi = c.vi;
+        self.config.light = c.light;
+        self.config.slim = c.slim;
+        self.config.panel = c.panel;
+        self.config.motion = c.motion;
+        self.config.bottom = c.bottom;
+        if c.op != "approve" {
+            self.pending = None;
+        }
+        let arg = c.arg.as_str();
+        match c.op.as_str() {
+            "profile" | "delete-profile" => self.edit_profile(c).await?,
+            "embed" => {
+                self.close();
+                ensure!(!self.offline && !c.offline, "Offline");
+                let count = self.db.embed_local(&c.embedding, &self.cancel).await?;
+                self.semantic = Some(c.embedding.clone());
+                update(&self.ui, |u| u.set_semantic(true));
+                self.notice(format!("Ollama · {count} chunks"));
+            }
+            "save" => return self.persist().await,
+            "settings" | "models" => return self.configure(c).await,
+            "preset" => {
+                let p = self
+                    .db
+                    .pref(&format!("provider:{arg}"))
+                    .await?
+                    .map(|v| serde_json::from_str(&v))
+                    .transpose()?
+                    .unwrap_or_else(|| Provider::preset(arg));
+                update(&self.ui, move |u| show_provider(&u, &p));
+                return Ok(());
+            }
+            "del-key" => {
+                let p = c.parsed()?;
+                self.close();
+                spawn_blocking(move || sentrix_llm::delete_key(&p)).await??;
+                self.notice("Key removed");
+                return Ok(());
+            }
+            "note" => {
+                ensure!(c.memory.len() < 16384, "Note too long");
+                self.db.set("memory", &c.memory).await?;
+                self.notice(if c.vi { "Đã lưu" } else { "Saved" });
+                return Ok(());
+            }
+            "create" | "switch" => {
+                let mut cfg = self.config.clone();
+                if c.op == "create" {
+                    let name = valid_name(arg)?;
+                    ensure!(
+                        !cfg.spaces.iter().any(|s| s.name == name),
+                        "Workspace already exists"
+                    );
+                    let id = id();
+                    cfg.spaces.push(Space {
+                        id: id.clone(),
+                        name,
+                    });
+                    cfg.active = id;
+                } else {
+                    ensure!(cfg.spaces.iter().any(|s| s.id == arg), "Invalid workspace");
+                    cfg.active = arg.into();
+                }
+                let db = Store::open(&self.path, &cfg.active).await?;
+                let prev = self.config.clone();
+                let old = self.db.clone();
+                self.db = db;
+                self.config = cfg;
+                if let Err(e) = self.activate().await {
+                    self.config = prev;
+                    self.db = old;
+                    self.activate().await?;
+                    return Err(e);
+                }
+                return Ok(());
+            }
+            "new-chat" => {
+                self.chat.clear();
+                update(&self.ui, |u| {
+                    u.set_question("".into());
+                    u.set_rag(false);
+                });
+                return self.render_chat().await;
+            }
+            "thread" => {
+                self.chat = arg.into();
+                self.close();
+                update(&self.ui, |u| u.set_question("".into()));
+                return self.render_chat().await;
+            }
+            "rename" | "pin" | "delete" => {
+                ensure!(!self.chat.is_empty(), "No active conversation");
+                let title = if c.op == "rename" {
+                    valid_name(arg)?
+                } else {
+                    String::new()
+                };
+                self.db.edit_chat(&self.chat, &c.op, &title).await?;
+                if c.op == "delete" {
+                    self.chat.clear();
+                }
+                self.close();
+                self.render_chat().await?;
+            }
+            "send" | "retry" => self.prepare(c).await?,
+            "approve" => {
+                self.close();
+                let req = self.pending.take().context("Approval expired")?;
+                self.generate(req).await?;
+            }
+            "open" => return self.open(arg).await,
+            "text" => {
+                self.modal(11, "Text".into(), self.db.read(&self.doc).await?);
+                return Ok(());
+            }
+            "status" => {
+                self.db.status(&self.doc, &self.finding, arg).await?;
+                self.records = self.db.records().await?;
+                self.close();
+            }
+            "remove" => {
+                self.db.remove(&self.doc).await?;
+                self.records = self.db.records().await?;
+                self.results.clear();
+                self.close();
+            }
+            "rules" => return self.rules().await,
+            "add-rule" => {
+                if let Some(file) = rfd::AsyncFileDialog::new().pick_file().await {
+                    let path = file.path();
+                    let m = tokio::fs::symlink_metadata(path).await?;
+                    ensure!(m.is_file() && m.len() <= 65536, "Rule size limit");
+                    let body = tokio::fs::read_to_string(path).await?;
+                    self.db.add_rule(arg, &body).await?;
+                }
+                return self.rules().await;
+            }
+            "remove-rule" => {
+                let n = self.db.rules().await?.len();
+                if n > 0 {
+                    self.db.remove_rule((n - 1) as i64).await?;
+                }
+                return self.rules().await;
+            }
+            "drop" => {
+                self.import(vec![PathBuf::from(arg)], c.vi).await?;
+            }
+            "import" => {
+                if let Some(files) = rfd::AsyncFileDialog::new().pick_files().await {
+                    self.import(
+                        files.into_iter().map(|f| f.path().to_owned()).collect(),
+                        c.vi,
+                    )
+                    .await?;
+                }
+            }
+            "chat-export" => {
+                let body = chat_body(&self.db.messages(&self.chat).await?);
+                if save_as("conversation.txt".into(), body.into_bytes()).await? {
+                    self.notice("Saved");
+                }
+            }
+            "export" => {
+                let ext = if arg == "Markdown" {
+                    "md".into()
+                } else {
+                    arg.to_ascii_lowercase()
+                };
+                let name = format!("SENTRIX-{}.{}", &id()[..8], ext);
+                let vi = c.vi;
+                let workspace = c.workspace.clone();
+                let records = self.records.clone();
+                let data = spawn_blocking(move || -> Result<Vec<u8>> {
+                    let v = records
+                        .iter()
+                        .map(serde_json::to_value)
+                        .collect::<Result<Vec<_>, _>>()?;
+                    sentrix_reports::render(&ext, vi, &workspace, &v)
+                })
+                .await??;
+                if !self.cancel.load(Ordering::Relaxed) && save_as(name, data).await? {
+                    self.db.log(&format!("Report · {arg}")).await?;
+                    self.notice(if vi {
+                        "Đã xuất báo cáo"
+                    } else {
+                        "Report saved"
+                    });
+                }
+            }
+            "view" | "search" => {}
+            _ => anyhow::bail!("Unknown action"),
+        }
+        self.render(c.page, &c.filter, &c.query, c.offset).await
+    }
+}

@@ -1,0 +1,7 @@
+/.local/
+/target/
+/dist/
+/data/
+*.sqlite*
+*.db*
+*.env

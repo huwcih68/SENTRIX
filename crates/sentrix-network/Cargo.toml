@@ -1,0 +1,12 @@
+[package]
+publish = false
+name = "sentrix-network"
+version = "0.1.0"
+edition = "2024"
+description = "Bounded passive analysis of packet captures for SENTRIX"
+
+[dependencies]
+anyhow = "1"
+etherparse = "0.21"
+pcap-parser = "0.17"
+

@@ -1,0 +1,144 @@
+﻿   Compiling sentrix-app v0.1.0 (.\crates\sentrix-app)
+ 
+    Finished `test` profile [unoptimized] target(s) in 1m 30s
+     Running unittests src\lib.rs 
+(target\debug\build\sentrix-analysis/e330518584d161ef\out\sentrix_analysis-e330518584d161ef.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\analysis.rs (target\debug\build\sentrix-analysis/7e769f6bdc011ad6\out\analysis-7e769f6bdc011ad6.exe)
+
+running 11 tests
+test text_masks_secrets_and_accepts_utf16_with_bom ... ok
+test pdf_reads_text_and_has_a_page_anchor ... ok
+test docx_preserves_unicode_runs_entities_and_ignores_unrelated_zip_entries ... ok
+test eve_and_windows_export_preserve_line_and_packet_numbers ... ok
+test log_correlation_requires_same_ip_and_restarts_after_success ... ok
+test http_firewall_and_application_metrics ... ok
+test sbom_matches_exact_purl_and_excludes_resolved_vex ... ok
+test sigma_selection_is_conjunctive_and_rejects_unsupported_expressions ... ok
+test malformed_and_over_limit_inputs_are_rejected_without_exposing_contents ... ok
+test yara_requires_literal_and_ioc_requires_exact_token ... ok
+test config_checks_respect_file_type_comments_and_first_global_ssh_value ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.32s
+
+     Running unittests src\main.rs 
+(target\debug\build\sentrix-app/4f608312e58b0dd1\out\sentrix_app-4f608312e58b0dd1.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs 
+(target\debug\build\sentrix-core/76aae16d1d3a0bda\out\sentrix_core-76aae16d1d3a0bda.exe)
+
+running 2 tests
+test semantic::tests::rejects_redirect_bad_shape_and_zero_vectors ... ok
+test semantic::tests::local_index_resumes_finds_synonyms_and_deletes_embeddings ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests\workflow.rs (target\debug\build\sentrix-core/452433857572433d\out\workflow-452433857572433d.exe)
+
+running 4 tests
+test route_vietnamese_and_english_requests ... ok
+test rejects_invalid_role_and_empty_request_before_planning ... ok
+test cancel_after_first_agent_never_publishes_the_draft ... ok
+test orchestrator_forwards_bounded_evidence_and_streams_review_only ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+     Running tests\workspaces.rs (target\debug\build\sentrix-core/8a38eff6105f8fef\out\workspaces-8a38eff6105f8fef.exe)
+
+running 8 tests
+test benchmark_ingest_and_workspace_search ... ignored, Manual benchmark. Run with --ignored --nocapture on an idle machine
+test capture_reader_uses_the_exact_hashed_bytes ... ok
+test rejects_noncanonical_paths_oversize_and_malformed_capture ... ok
+test semantic_requires_local_model_and_preserves_offline_search ... ok
+test chat_history_foreign_keys_pin_delete_and_usage ... ok
+test cancellation_rolls_back_and_errors_leave_store_usable ... ok
+test rule_validation_and_workspace_specific_detection ... ok
+test migrations_workspace_isolation_reopen_and_search ... ok
+
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.34s
+
+     Running unittests src\lib.rs 
+(target\debug\build\sentrix-llm/adad1cdd03809c06\out\sentrix_llm-adad1cdd03809c06.exe)
+
+running 7 tests
+test tests::adapters_map_roles_and_skip_non_answer_content ... ok
+test tests::endpoints_and_credentials_are_scoped ... ok
+test tests::handles_json_without_usage_and_invalid_usage ... ok
+test tests::lists_models_and_rejects_redirect_and_partial_data ... ok
+test tests::cancellation_and_budget_prevent_unbounded_work ... ok
+test tests::streams_utf8_and_provider_counts_after_retry ... ok
+test tests::deadline_includes_stalled_request ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.03s
+
+     Running unittests src\lib.rs 
+(target\debug\build\sentrix-network/1a0a1812b1f13ca8\out\sentrix_network-1a0a1812b1f13ca8.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests\offline.rs (target\debug\build\sentrix-network/42975ad45860ada7\out\offline-42975ad45860ada7.exe)
+
+running 9 tests
+test benchmark_offline_pcap ... ignored, Run explicitly for a local parser throughput measurement
+test conflicting_arp_sources_preserve_both_packet_numbers ... ok
+test cancellation_during_stream_returns_no_partial_analysis ... ok
+test invalid_containers_and_cancelled_jobs_return_errors ... ok
+test mixed_endian_sections_simple_and_enhanced_packets ... ok
+test non_ascii_ssid_is_preserved_but_controls_are_escaped ... ok
+test network_flows_and_sensitive_data_redaction ... ok
+test radio_inventory_and_observable_alert_thresholds ... ok
+test truncated_radiotap_is_not_reported_as_open_wifi ... ok
+
+test result: ok. 8 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src\lib.rs 
+(target\debug\build\sentrix-reports/cf665485dbeb0e70\out\sentrix_reports-cf665485dbeb0e70.exe)
+
+running 4 tests
+test tests::refuses_unsourced_findings_and_handles_empty_scope ... ok
+test tests::exports_escaped_data_and_rejects_unknown_formats ... ok
+test tests::docx_is_a_well_formed_package ... ok
+test tests::pdf_embeds_searchable_vietnamese_and_wraps_long_lines ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.30s
+
+   Doc-tests sentrix_analysis
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests sentrix_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests sentrix_llm
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests sentrix_network
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests sentrix_reports
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
