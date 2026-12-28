@@ -58,7 +58,7 @@ impl Store {
                     .foreign_keys(true),
             )
             .await?;
-        sqlx::migrate!("../../migrations").run(&pool).await?;
+        crate::backup::migrate(&pool, dir, workspace).await?;
         Ok(Self(pool))
     }
     pub async fn pref(&self, k: &str) -> Result<Option<String>> {
@@ -67,6 +67,30 @@ impl Store {
             .fetch_optional(&self.0)
             .await?)
     }
+    /// Publish the selected profile and offline flag in one SQLite statement.
+    pub async fn save_provider(&self, p: &sentrix_llm::Provider, offline: bool) -> Result<()> {
+        p.validate()?;
+        let value = serde_json::to_string(p)?;
+        sqlx::query(
+            "INSERT OR REPLACE INTO preferences(k,v) VALUES (?,?),('provider',?),('offline',?)",
+        )
+        .bind(format!("provider:{}", p.route()))
+        .bind(&value)
+        .bind(&value)
+        .bind(offline.to_string())
+        .execute(&self.0)
+        .await?;
+        Ok(())
+    }
+
+    pub async fn provider_routes(&self) -> Result<Vec<String>> {
+        Ok(sqlx::query_scalar(
+            "SELECT substr(k,10) FROM preferences WHERE k GLOB 'provider:*' ORDER BY k LIMIT 64",
+        )
+        .fetch_all(&self.0)
+        .await?)
+    }
+
     pub async fn set(&self, k: &str, v: &str) -> Result<()> {
         sqlx::query("INSERT OR REPLACE INTO preferences VALUES(?,?)")
             .bind(k)
@@ -152,6 +176,25 @@ impl Store {
         rows.into_iter()
             .map(|s| Ok(serde_json::from_str(&s)?))
             .collect()
+    }
+    /// Read the existing audit format without relying on the global 200-event window.
+    pub async fn finding_history(&self, finding: &str) -> Result<Vec<(String, String)>> {
+        let prefix = format!("Finding {finding} → ");
+        let mut query = sqlx::QueryBuilder::new("SELECT ts, event FROM audit WHERE event IN (");
+        let mut events = query.separated(", ");
+        for state in STATES {
+            events.push_bind(format!("{prefix}{state}"));
+        }
+        query.push(") ORDER BY id DESC LIMIT 50");
+        let rows: Vec<(String, String)> = query.build_query_as().fetch_all(&self.0).await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|(ts, event)| {
+                event
+                    .strip_prefix(&prefix)
+                    .map(|state| (ts, state.to_owned()))
+            })
+            .collect())
     }
     pub async fn status(&self, doc: &str, finding: &str, status: &str) -> Result<()> {
         ensure!(STATES.contains(&status), "Invalid status");

@@ -7,7 +7,7 @@ root=Path(__file__).resolve().parents[1]
 os.chdir(root)
 ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 dpi=ctypes.windll.user32.GetDpiForSystem()/96
-for size in (100000,500000,1000000):
+for size in (10000,100000,500000,1000000):
     folder=root/'.local/bench-qt'/str(size)
     fixture=folder/'session.pcap'
     if not fixture.exists():

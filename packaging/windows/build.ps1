@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$MakeNsis, [switch]$PortableOnly, [string]$CrtDir)
+param([string]$MakeNsis, [switch]$PortableOnly, [string]$CrtDir, [string]$OutputDirectory)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/../../scripts/env.ps1"
 $exe = "$root/target/release/sentrix-app.exe"
@@ -7,7 +7,11 @@ if (!(Test-Path -LiteralPath $exe -PathType Leaf)) {throw 'Build sentrix-app --r
 $manifest = Get-Content -LiteralPath "$root/crates/sentrix-app/Cargo.toml" -Raw
 if ($manifest -notmatch '(?m)^version\s*=\s*"(\d+\.\d+\.\d+)"') {throw 'Missing numeric package version'}
 $version = $Matches[1]
-$dist = Join-Path $root dist
+$dist = if ($OutputDirectory) {
+    $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputDirectory)
+} else {
+    Join-Path $root dist
+}
 $name = "SENTRIX-$version-windows-x64"
 $work = Join-Path $root ("target/packaging/qt-" + [guid]::NewGuid())
 $stage = Join-Path $work $name

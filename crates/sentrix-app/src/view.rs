@@ -2,6 +2,22 @@ use super::*;
 use crate::controller::Controller;
 #[derive(Clone)]
 pub struct Item(pub String, pub String, pub String, pub String);
+fn matches_finding(filter: &str, severity: &str, status: &str) -> bool {
+    let (level, state) = filter.split_once('|').unwrap_or((filter, "All"));
+    (level == "All" || level == severity) && (state == "All" || state == status)
+}
+
+#[test]
+fn finding_filters_intersect_and_preserve_old_shortcuts() {
+    assert!(matches_finding("Critical", "Critical", "Resolved"));
+    assert!(matches_finding(
+        "All|False Positive",
+        "Low",
+        "False Positive"
+    ));
+    assert!(!matches_finding("Low|Open", "Low", "Resolved"));
+    assert!(!matches_finding("Low|Open", "High", "Open"));
+}
 impl Item {
     pub fn row(self) -> Row {
         Row {
@@ -116,7 +132,7 @@ impl Controller {
                     _ => 8,
                 };
                 counts[i] += 1;
-                if page == 5 && (filter == "All" || filter == f.severity) {
+                if page == 5 && matches_finding(filter, &f.severity, &f.status) {
                     rows.push(Item(
                         f.title.clone(),
                         format!("{}  ·  {}  ·  {}", r.name, f.agent, f.status),
@@ -245,15 +261,16 @@ impl Controller {
             "p" => return self.open_profile(k).await,
             "a" => {
                 let (name, desc) = agents::ROLES.get(k.parse::<usize>()?).context("Role")?;
+                let provider = self.builtin_provider(name).await?;
                 self.modal(
                     11,
                     name.to_string(),
                     format!(
                         "{desc}\n\n{} · {}\n{} tokens   /   {} s\n\n{}\n\n{}",
-                        self.provider.kind,
-                        self.provider.model,
-                        self.provider.token_budget,
-                        self.provider.timeout_secs,
+                        provider.route(),
+                        provider.model,
+                        provider.token_budget,
+                        provider.timeout_secs,
                         if k == "0" {
                             "Question → Specialist → Review → Answer"
                         } else {
@@ -296,22 +313,32 @@ impl Controller {
                 self.doc = r.id.clone();
                 self.finding = f.id.clone();
                 let status = f.status.clone();
+                let history = self.db.finding_history(&f.id).await?;
+                let mut review = String::new();
+                if !history.is_empty() {
+                    review.push_str("\n\nReview history · UTC · latest 50");
+                    for (ts, state) in history {
+                        review.push_str(&format!("\n{ts}  ·  {state}"));
+                    }
+                }
                 update(&self.ui, move |u| u.set_current_status(status));
                 self.modal(
                     5,
                     f.title.clone(),
                     format!(
-                        "{}   ·   {}   ·   {}\n{}\n\n{}\n{}\n\n{}\n\n{}\n\nSHA-256\n{}\n\nID  {}",
+                        "{}   ·   {}   ·   {}\n{}   ·   {}\n\n{}\n{}\n\n{}\n\n{}\n\nSHA-256\n{}\n\nID  {}{}",
                         f.severity,
                         f.agent,
                         f.confidence,
                         r.created,
+                        r.category,
                         r.name,
                         r.id,
                         f.evidence,
                         f.remediation,
                         r.sha256,
-                        f.id
+                        f.id,
+                        review
                     ),
                 );
             }

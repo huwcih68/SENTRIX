@@ -9,4 +9,5 @@ description = "Bounded passive analysis of packet captures for SENTRIX"
 anyhow = "1"
 etherparse = "0.21"
 pcap-parser = "0.17"
+serde = { version = "1", features = ["derive"] }
 

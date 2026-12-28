@@ -53,6 +53,48 @@ fn endpoints_and_credentials_are_scoped() {
 }
 
 #[test]
+#[cfg(any(windows, target_os = "linux"))]
+fn profile_slots_preserve_the_original_account_and_separate_keys() -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let mut p: Provider = serde_json::from_value(json!({
+        "kind":"Ollama","base_url":"http://127.0.0.1:11434/v1/"
+    }))?;
+    let legacy = format!("{:x}", Sha256::digest(b"Ollama:http://127.0.0.1:11434/v1"));
+    assert_eq!(p.route(), "Ollama");
+    assert_eq!(vault::account(&p)?, legacy);
+    p.slot = 1;
+    let second = vault::account(&p)?;
+    assert_eq!(p.route(), "Ollama #2");
+    assert_ne!(second, legacy);
+    p.model = "another-model".into();
+    assert_eq!(vault::account(&p)?, second);
+    p.base_url.push_str("other");
+    assert_ne!(vault::account(&p)?, second);
+    p.slot = 8;
+    assert!(vault::account(&p).is_err());
+    Ok(())
+}
+
+#[tokio::test]
+async fn discovery_checks_temporary_keys_and_sanitizes_failures() {
+    let p = server(vec![
+        "HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\nprivate response",
+    ])
+    .await;
+    let run = AtomicBool::new(false);
+    assert!(discover(&p, "bad\nkey", &run).await.is_err());
+    let error = discover(&p, "temporary", &run)
+        .await
+        .unwrap_err()
+        .to_string();
+    assert_eq!(error, "Provider returned HTTP 401");
+    let error = discover(&p, "temporary", &AtomicBool::new(true))
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("cancelled"));
+}
+
+#[test]
 fn adapters_map_roles_and_skip_non_answer_content() -> Result<()> {
     for kind in [
         "Anthropic",

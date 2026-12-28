@@ -16,8 +16,17 @@ Rectangle {
     property int pitch: Math.round(prefs.fontSize * 1.67)
     signal picked(int offset)
     function highlight(f) {
-        if (f.start !== undefined)
-            rows.positionViewAtIndex(Math.floor(f.start / bytes), ListView.Contain);
+        if (f.start !== undefined) {
+            const first = Math.floor(f.start / bytes);
+            const last = Math.floor((f.start + Math.max(1, f.len || 1) - 1) / bytes);
+            // Keep a short, multi-line field fully visible. For long payloads, prefer its start.
+            if (last > first && (last - first + 1) * Math.max(22, prefs.fontSize + 9) <= rows.height)
+                rows.positionViewAtIndex(last, ListView.Contain);
+            rows.positionViewAtIndex(first, ListView.Contain);
+            const x = 60 + (f.start % bytes) * pitch;
+            if (x < rows.contentX || x + pitch > rows.contentX + rows.width)
+                rows.contentX = Math.max(0, Math.min(rows.contentWidth - rows.width, x - rows.width / 2));
+        }
     }
     function ascii(v) {
         let num = parseInt(v, 16);

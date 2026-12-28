@@ -8,6 +8,7 @@ import "../data"
 
 ColumnLayout {
     id: net
+    objectName: "networkAnalysis"
     function selectByte(i) {
         hex.picked(i);
         hex.highlight(field);
@@ -41,6 +42,24 @@ ColumnLayout {
         target: desk
         function onSelectedFrame() {
             net.field = {};
+            const packet = desk.packet;
+            if (packet.traceField) {
+                net.showTraffic(false);
+                for (let layer of packet.layers) {
+                    const target = layer.fields.find(f => f.name === packet.traceField);
+                    if (!target)
+                        continue;
+                    net.field = target;
+                    Qt.callLater(() => {
+                        if (desk.packet === packet && net.field === target) {
+                            tree.showField(target);
+                            hex.highlight(target);
+                        }
+                    });
+                    return;
+                }
+                s.notice = desk.trv("Không xác định được trường trong gói đã chọn.", "Field unavailable in the selected frame.");
+            }
             if (!net.traffic)
                 hex.highlight({
                     start: 0

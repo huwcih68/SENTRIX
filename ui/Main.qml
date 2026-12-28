@@ -97,7 +97,8 @@ ApplicationWindow {
         let msg = {
             op: op,
             arg: String(arg),
-            kind: s.provider
+            kind: s.provider,
+            provider_slot: s.provider_slot
         };
         if (op === "profile")
             msg.agent_config = s.agent_config;
@@ -107,7 +108,10 @@ ApplicationWindow {
             msg.memory = s.memory;
         if (op === "settings" || op === "models") {
             msg.secret = s.secret;
-            s.secret = "";
+            if (op === "settings")
+                s.secret = "";
+            s.provider_check = {};
+            s.models = "";
         }
         backend.dispatch(JSON.stringify(msg));
     }
@@ -117,6 +121,11 @@ ApplicationWindow {
         if (s.dialog !== 0)
             s.dialog = 0;
         if (s.page !== page) {
+            if (s.page === 12 && s.secret) {
+                s.secret = "";
+                s.models = "";
+                s.provider_check = {};
+            }
             searches[s.page] = [s.query, s.offset, s.filter];
             let last = searches[page] || ["", 0, "All"];
             s.query = last[0];
@@ -194,6 +203,14 @@ ApplicationWindow {
                 marked = false;
                 prefs.timeMode = 0;
             }
+            if (obj.trace) {
+                go(3);
+                maximizedPanel = 0;
+                marked = false;
+                sorting = [];
+                let ids = obj.trace.previous ? [obj.trace.previous, obj.trace.number] : [obj.trace.number];
+                applied = ids.map(n => "frame.number == " + n).join(" || ");
+            }
             packetModel.refresh(count);
             tableUpdated(obj.fresh);
             if (count)
@@ -204,12 +221,6 @@ ApplicationWindow {
             go(3);
             marked = false;
             filterPackets("");
-            return;
-        }
-        if (obj.jumpFrame) {
-            go(3);
-            marked = false;
-            filterPackets("frame.number == " + obj.jumpFrame);
             return;
         }
         if (obj.selection) {

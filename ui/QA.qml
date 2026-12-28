@@ -47,6 +47,8 @@ Item {
             waiting = 0;
             if (step >= 0) {
                 let i = step;
+                if (i === 35)
+                    console.log("evidence graph", workspace.checkEvidenceGraph());
                 if (i === 22 || i === 23)
                     console.log("float", i, workspace.floatSnapshot(i === 22));
                 let ok = packetModel.snapshot(desk, i);

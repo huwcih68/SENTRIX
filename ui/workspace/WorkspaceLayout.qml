@@ -25,6 +25,24 @@ Item {
     function graphMode(i) {
         graphView.selectMode(i);
     }
+    function checkEvidenceGraph() {
+        const g = graphView;
+        const item = g.nodes.find(n => n.kind === "evidence" && n.findings > 0);
+        if (!item)
+            return false;
+        const before = g.nodes.length;
+        g.toggleGroup(item.ip);
+        const collapsed = g.nodes.length < before && !g.edges.some(e => e[0][0] === item.ip);
+        g.toggleGroup(item.ip);
+        g.fit();
+        const x = g.dx, y = g.dy, z = g.zoom;
+        g.zoomAt(30, 20, 2);
+        const anchored = Math.abs((30 - g.dx) / g.zoom - (30 - x) / z) < 0.001
+                      && Math.abs((20 - g.dy) / g.zoom - (20 - y) / z) < 0.001;
+        g.fit();
+        return collapsed && g.nodes.length === before && anchored && g.zoom === z
+            && g.edges.every(e => e[0].every(id => g.nodes.some(n => n.ip === id)));
+    }
     function dimensions() {
         return [side.width, lower.height, network.splitSizes()];
     }

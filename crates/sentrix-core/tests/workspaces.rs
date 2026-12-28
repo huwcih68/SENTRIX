@@ -149,6 +149,12 @@ async fn cancellation_rolls_back_and_errors_leave_store_usable() -> Result<()> {
     assert!(db.status(&r.id, &f.id, "Unknown").await.is_err());
     assert!(db.status(&r.id, &id(), "Confirmed").await.is_err());
     db.status(&r.id, &f.id, "Investigating").await?;
+    db.log(&format!("Finding {}1 → Confirmed", f.id)).await?;
+    db.log(&format!("Finding {} → Unknown", f.id)).await?;
+    let history = db.finding_history(&f.id).await?;
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].1, "Investigating");
+    assert!(db.finding_history("%").await?.is_empty());
     assert_eq!(db.records().await?[0].findings[0].status, "Investigating");
     assert!(
         db.events()

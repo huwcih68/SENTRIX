@@ -21,6 +21,14 @@ ColumnLayout {
         Layout.fillWidth: true
         wrapMode: Text.Wrap
     }
+    Txt {
+        visible: info.task.state === "Paused"
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        text: desk.trv("Đã lưu tiến độ. Tiếp tục từ tài liệu kế tiếp.", "Progress saved. Resume from the next document.")
+        color: th.warn
+        size: 12
+    }
     Repeater {
         model: info.task.id ? ["id", "agents", "scope", "state", "created", "started", "elapsed", "hits", "tokens", "cost"] : []
         ColumnLayout {

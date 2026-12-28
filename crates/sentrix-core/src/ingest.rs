@@ -86,25 +86,30 @@ pub fn inspect_with_frames(
         cancel,
     };
     let mut findings = vec![];
-    let mut add =
-        |agent: &str, title: String, severity: String, evidence: String, remediation: String| {
-            if !evidence.trim().is_empty()
-                && !findings
-                    .iter()
-                    .any(|f: &Finding| f.evidence == evidence && f.title == title)
-            {
-                findings.push(Finding {
-                    id: id(),
-                    title,
-                    severity,
-                    evidence,
-                    remediation,
-                    agent: agent.into(),
-                    status: "Open".into(),
-                    confidence: "Needs review".into(),
-                })
-            }
-        };
+    let mut add = |agent: &str,
+                   title: String,
+                   severity: String,
+                   evidence: String,
+                   remediation: String,
+                   frame| {
+        if !evidence.trim().is_empty()
+            && !findings
+                .iter()
+                .any(|f: &Finding| f.evidence == evidence && f.title == title)
+        {
+            findings.push(Finding {
+                frame,
+                id: id(),
+                title,
+                severity,
+                evidence,
+                remediation,
+                agent: agent.into(),
+                status: "Open".into(),
+                confidence: "Needs review".into(),
+            })
+        }
+    };
     let (category, summary, details, text) = if capture {
         let a = sentrix_network::analyze_with_frames(&mut input, cancel, visit)?;
         std::io::copy(&mut input, &mut std::io::sink())?;
@@ -123,6 +128,7 @@ pub fn inspect_with_frames(
                 f.severity,
                 f.evidence,
                 f.remediation,
+                Some(f.source),
             )
         }
         let text = format!("{}\n{}", a.summary, a.details.join("\n"));
@@ -137,7 +143,14 @@ pub fn inspect_with_frames(
         input.read_to_end(&mut data)?;
         let a = sentrix_analysis::analyze_with_rules(&name, &data, cancel, rules)?;
         for f in a.findings {
-            add(&a.category, f.title, f.severity, f.evidence, f.remediation)
+            add(
+                &a.category,
+                f.title,
+                f.severity,
+                f.evidence,
+                f.remediation,
+                None,
+            )
         }
         (a.category, a.summary, a.details, a.text)
     };

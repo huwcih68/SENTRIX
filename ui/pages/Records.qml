@@ -250,10 +250,23 @@ Rectangle {
             }
             ComboBoxControl {
                 visible: s.page === 5
+                Layout.preferredWidth: page.tight ? 92 : 138
                 model: ["All", "Critical", "High", "Medium", "Low", "Informational"]
-                currentIndex: Math.max(0, model.indexOf(s.filter))
+                currentIndex: Math.max(0, model.indexOf(s.filter.split("|")[0]))
+                displayText: currentIndex ? currentText : desk.trv("Mức độ", "Severity")
                 onActivated: {
-                    s.filter = currentText;
+                    s.filter = currentText + "|" + (s.filter.split("|")[1] || "All");
+                    page.reload();
+                }
+            }
+            ComboBoxControl {
+                visible: s.page === 5
+                Layout.preferredWidth: page.tight ? 108 : 146
+                model: ["All", "Open", "Investigating", "Confirmed", "False Positive", "Resolved"]
+                currentIndex: Math.max(0, model.indexOf(s.filter.split("|")[1]))
+                displayText: currentIndex ? currentText : desk.trv("Trạng thái", "Status")
+                onActivated: {
+                    s.filter = (s.filter.split("|")[0] || "All") + "|" + currentText;
                     page.reload();
                 }
             }

@@ -104,7 +104,7 @@ Rectangle {
                             title: desk.trv("Thử lại qua nhà cung cấp khác", "Retry with another provider")
                             enabled: !s.offline && !s.busy && !!s.conversation
                             Repeater {
-                                model: ["Ollama", "LM Studio", "OpenAI", "Anthropic", "Gemini", "DeepSeek", "OpenAI-compatible", "Custom"]
+                                model: s.provider_routes
                                 MenuItem {
                                     text: modelData
                                     onTriggered: desk.act("fallback", modelData)

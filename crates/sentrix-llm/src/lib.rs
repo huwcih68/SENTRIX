@@ -5,7 +5,7 @@ mod protocol;
 mod transport;
 mod vault;
 
-pub use transport::{chat, models};
+pub use transport::{chat, discover, models};
 pub use vault::{delete_key, save_key};
 
 use anyhow::{Result, ensure};
@@ -18,6 +18,8 @@ use std::net::IpAddr;
 #[serde(default, deny_unknown_fields)]
 pub struct Provider {
     pub kind: String,
+    /// Zero is the original, unsuffixed profile and vault account.
+    pub slot: u8,
     pub base_url: String,
     pub model: String,
     pub temperature: f32,
@@ -71,6 +73,7 @@ impl Provider {
         };
         Self {
             kind: kind.into(),
+            slot: 0,
             base_url: base.into(),
             model: model.into(),
             temperature: 0.2,
@@ -82,6 +85,14 @@ impl Provider {
             token_budget: 8192,
             requests_per_minute: 0,
             usd_per_million: None,
+        }
+    }
+
+    pub fn route(&self) -> String {
+        if self.slot == 0 {
+            self.kind.clone()
+        } else {
+            format!("{} #{}", self.kind, u16::from(self.slot) + 1)
         }
     }
 
@@ -118,6 +129,7 @@ impl Provider {
     /// Model selection can occur after listing the endpoint's models.
     pub fn validate(&self) -> Result<()> {
         self.endpoint()?;
+        ensure!(self.slot < 8, "Invalid provider profile");
         ensure!(
             self.requests_per_minute <= 6000
                 && self

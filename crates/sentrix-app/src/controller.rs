@@ -186,7 +186,7 @@ impl Controller {
             ));
             u.set_offline(offline);
             show_provider(u, &p);
-            u.set_model(format!("{}  ·  {}", p.kind, p.model));
+            u.set_model(format!("{}  ·  {}", p.route(), p.model));
             u.set_memory(memory);
             u.set_query("".into());
             u.set_question("".into());
@@ -220,12 +220,15 @@ impl Controller {
         self.render(0, "All", "", 0).await
     }
     pub fn finding_links(r: &Record) -> Vec<Value> {
-        let re = regex::Regex::new(r"(?i)\b(?:packets?|frames?)\s*#?(\d+)").unwrap();
         r.findings
             .iter()
-            .filter_map(|f| {
-                let n = re.captures(&f.evidence)?[1].parse::<usize>().ok()?;
-                Some(json!({"no":n,"title":f.title,"id":f.id}))
+            .flat_map(|f| {
+                packets::frame_link(f).into_iter().flat_map(move |link| {
+                    link.previous
+                        .into_iter()
+                        .chain([link.number])
+                        .map(move |n| json!({"no":n,"title":f.title,"id":f.id}))
+                })
             })
             .collect()
     }
@@ -250,38 +253,38 @@ impl Controller {
     }
     async fn configure(&mut self, c: &Command) -> Result<()> {
         let p = c.parsed()?;
+        if c.op == "models" {
+            ensure!(!c.offline, "Offline · Tắt chế độ ngoại tuyến để kết nối");
+            let start = std::time::Instant::now();
+            let result = sentrix_llm::discover(&p, &c.key, &self.cancel).await;
+            let status = json!({"route":p.route(),"endpoint":p.base_url,"ok":result.is_ok(),
+                "ms":start.elapsed().as_millis(),"error":result.as_ref().err().map(|e|e.to_string())});
+            update(&self.ui, |u| {
+                u.set_provider_check(status);
+                u.set_models(result.as_ref().map(|m| m.join("\n")).unwrap_or_default());
+            });
+            self.notice(format!("{} models", result?.len()));
+            return Ok(());
+        }
         if !c.key.is_empty() {
             let key = c.key.clone();
             let provider = p.clone();
             spawn_blocking(move || sentrix_llm::save_key(&provider, &key)).await??;
         }
-        self.db
-            .set(&format!("provider:{}", p.kind), &serde_json::to_string(&p)?)
-            .await?;
-        self.db.set("provider", &serde_json::to_string(&p)?).await?;
-        self.db.set("offline", &c.offline.to_string()).await?;
+        self.db.save_provider(&p, c.offline).await?;
         self.provider = p.clone();
         self.offline = c.offline;
         self.persist().await?;
         self.sync_profiles().await?;
         update(&self.ui, |u| u.set_role(c.role.clone()));
         update(&self.ui, move |u| {
-            u.set_model(format!("{}  ·  {}", p.kind, p.model));
+            u.set_model(format!("{}  ·  {}", p.route(), p.model));
         });
         self.notice(if c.vi {
             "Đã lưu cài đặt"
         } else {
             "Settings saved"
         });
-        if c.op == "models" {
-            ensure!(!self.offline, "Offline · Tắt chế độ ngoại tuyến để kết nối");
-            let models = sentrix_llm::models(&self.provider).await?;
-            let text = models.join("\n");
-            update(&self.ui, move |u| {
-                u.set_models(text);
-            });
-            self.notice(format!("{} models", models.len()));
-        }
         Ok(())
     }
     pub async fn retrieve(&self, q: &str) -> Result<Vec<(String, String)>> {
@@ -311,10 +314,11 @@ impl Controller {
             !question.is_empty() && question.len() <= 32768,
             "Question length"
         );
-        let mut provider = self.provider.clone();
+        let mut provider;
         let user_text = question.clone();
         let mut question = question;
         let role = if let Some(i) = agents::ROLES.iter().position(|r| r.0 == c.role) {
+            provider = self.builtin_provider(&c.role).await?;
             i
         } else {
             let profile = self
@@ -339,13 +343,7 @@ impl Controller {
             profile.role
         };
         if c.op == "fallback" {
-            let config = self
-                .db
-                .pref(&format!("provider:{}", c.arg))
-                .await?
-                .context("Save fallback in Settings first")?;
-            provider = serde_json::from_str(&config)?;
-            provider.validate()?;
+            provider = self.saved_provider(&c.arg).await?;
         }
         ensure!(
             !provider.model.trim().is_empty(),
@@ -374,7 +372,7 @@ impl Controller {
         if !provider.is_local() || c.rag || c.op == "fallback" {
             let mut preview = format!(
                 "{}  ·  {}\n{}\n\n{}\n\n{}\n\n{}",
-                provider.kind,
+                provider.route(),
                 provider.model,
                 provider.base_url,
                 if c.vi {
@@ -449,7 +447,7 @@ impl Controller {
         )
         .await;
         let usage = result.as_ref().ok().map(|(_, u)| *u);
-        let event = json!({"at":sentrix_core::now(),"agent":req.agent,"provider":req.provider.kind,"model":req.provider.model,"ok":result.is_ok(),
+        let event = json!({"at":sentrix_core::now(),"agent":req.agent,"provider":req.provider.route(),"model":req.provider.model,"ok":result.is_ok(),
             "ms":started.elapsed().as_millis(),"usage":usage,"usd":usage.and_then(|u|req.provider.estimate_usd(u))});
         let mut journal = self.agent_history().await?;
         journal.insert(0, event);
@@ -488,7 +486,10 @@ impl Controller {
         });
         let mut usage_text = format!(
             "{} · {} · {} in / {} out",
-            req.provider.kind, req.provider.model, usage.input, usage.output
+            req.provider.route(),
+            req.provider.model,
+            usage.input,
+            usage.output
         );
         if let Some(usd) = req.provider.estimate_usd(usage) {
             usage_text.push_str(&format!(" · ≈ {usd:.6} USD"));
@@ -496,7 +497,9 @@ impl Controller {
         self.db
             .log(&format!(
                 "{} · {} in / {} out",
-                req.provider.kind, usage.input, usage.output
+                req.provider.route(),
+                usage.input,
+                usage.output
             ))
             .await?;
         update(&self.ui, |u| u.set_usage(usage_text));
@@ -632,14 +635,20 @@ impl Controller {
             }
             "save" => return self.persist().await,
             "settings" | "models" => return self.configure(c).await,
-            "preset" => {
+            "assign-route" => return self.assign_provider(c).await,
+            "preset" | "provider-slot" => {
+                let mut draft = Provider::preset(if c.op == "preset" { arg } else { &c.kind });
+                if c.op == "provider-slot" {
+                    draft.slot = arg.parse()?;
+                    ensure!(draft.slot < 8, "Invalid provider profile");
+                }
                 let p = self
                     .db
-                    .pref(&format!("provider:{arg}"))
+                    .pref(&format!("provider:{}", draft.route()))
                     .await?
                     .map(|v| serde_json::from_str(&v))
                     .transpose()?
-                    .unwrap_or_else(|| Provider::preset(arg));
+                    .unwrap_or(draft);
                 update(&self.ui, move |u| show_provider(u, &p));
                 return Ok(());
             }
@@ -647,6 +656,11 @@ impl Controller {
                 let p = c.parsed()?;
                 self.close();
                 spawn_blocking(move || sentrix_llm::delete_key(&p)).await??;
+                update(&self.ui, |u| {
+                    u.set_provider_check(json!({}));
+                    u.set_secret(String::new());
+                    u.set_models(String::new());
+                });
                 self.notice("Key removed");
                 return Ok(());
             }

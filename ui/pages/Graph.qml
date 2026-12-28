@@ -16,6 +16,8 @@ Rectangle {
     color: th.base
     border.color: th.line
     readonly property bool relational: mode.currentIndex >= 10 && mode.currentIndex <= 13
+    readonly property bool diagram: mode.currentIndex === 0 || relational
+    property var folded: []
     readonly property bool small: view.height < 260
     property bool neighborhood: false
     property var extra: {
@@ -60,8 +62,11 @@ Rectangle {
                         kind: "evidence",
                         hash: item.hash,
                         created: item.created,
+                        findings: item.findings.length,
                         key: "r:" + item.id
                     });
+                if (mode.currentIndex === 12 && folded.includes(item.id))
+                    continue;
                 for (let f of item.findings) {
                     add(f.id, f.title, {
                         kind: "finding",
@@ -89,27 +94,82 @@ Rectangle {
     property var edges: relational ? extra.edges : (desk.stats.links || [])
     property var selected: []
     property real zoom: 1
-    property var positions: ({})
+    property var positions: new Map()
     property real dx: 0
     property real dy: 0
     function reset() {
         selected = [];
         neighborhood = false;
-        positions = {};
-        zoom = nodes.length > 13 ? 0.56 : 1;
-        dx = 0;
-        dy = 0;
+        positions = new Map();
+        folded = [];
         desk.node = {};
+        Qt.callLater(fit);
     }
-    onNodesChanged: reset()
+    Connections {
+        target: s
+        function onWorkspaceChanged() {
+            find.clear();
+            graph.reset();
+        }
+    }
+    onNodesChanged: {
+        // Model refreshes can reorder nodes. Never attach an old position to a new ID.
+        const ids = new Set(nodes.map(n => n.ip));
+        const kept = new Map();
+        positions.forEach((p, id) => { if (ids.has(id)) kept.set(id, p); });
+        positions = kept;
+        selected = selected.filter(id => ids.has(id));
+        if (!selected.length)
+            neighborhood = false;
+        if (desk.node.ip && diagram)
+            desk.node = nodes.find(n => n.ip === desk.node.ip) || {};
+        if (!kept.size && !selected.length)
+            Qt.callLater(fit);
+    }
+    function toggleGroup(id) {
+        folded = folded.includes(id) ? folded.filter(k => k !== id) : folded.concat([id]);
+    }
     function point(i) {
-        if (small && !positions[i] && nodes.length > 0) {
-            let cols = Math.ceil(nodes.length / 2), row = Math.floor(i / cols);
-            return [((i % cols + 0.5) / cols - 0.5) * view.width, (row - 0.5) * view.height * 0.46 - 8];
+        if (i < 0 || i >= nodes.length)
+            return [0, 0];
+        const saved = positions.get(nodes[i].ip);
+        if (saved)
+            return saved;
+        if (relational || nodes.length > 13 || small) {
+            const cols = Math.max(1, Math.ceil(Math.sqrt(nodes.length * 1.3)));
+            const row = Math.floor(i / cols);
+            const count = Math.min(cols, nodes.length - row * cols);
+            return [(i % cols - (count - 1) / 2) * 158, (row - (Math.ceil(nodes.length / cols) - 1) / 2) * 102];
         }
         let a = i === 0 ? 0 : (i - 1) * Math.PI * 2 / Math.max(1, Math.min(12, nodes.length - 1)) - Math.PI / 2;
         let radius = i === 0 ? 0 : i <= 12 ? 0.34 : 0.34 + Math.ceil((i - 12) / 12) * 0.15;
-        return positions[i] || [Math.cos(a) * radius * view.width, Math.sin(a) * radius * view.height];
+        return [Math.cos(a) * radius * Math.max(620,view.width), Math.sin(a) * radius * Math.max(460,view.height)];
+    }
+    readonly property var bounds: {
+        let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+        for (let i = 0; i < nodes.length; ++i) {
+            if (neighborhood && !isNeighbor(nodes[i].ip))
+                continue;
+            const p = point(i);
+            left = Math.min(left, p[0] - 72);
+            right = Math.max(right, p[0] + 72);
+            top = Math.min(top, p[1] - 36);
+            bottom = Math.max(bottom, p[1] + 56);
+        }
+        return isFinite(left) ? Qt.rect(left, top, right-left, bottom-top) : Qt.rect(-1,-1,2,2);
+    }
+    function fit() {
+        if (!diagram || view.width <= 0 || view.height <= 0)
+            return;
+        zoom = Math.min(1, view.width / bounds.width, view.height / bounds.height);
+        dx = -(bounds.x + bounds.width / 2) * zoom;
+        dy = -(bounds.y + bounds.height / 2) * zoom;
+    }
+    function zoomAt(x, y, factor) {
+        const next = Math.max(0.05, Math.min(5, zoom * factor));
+        dx = x - (x - dx) * next / zoom;
+        dy = y - (y - dy) * next / zoom;
+        zoom = next;
     }
     function isNeighbor(ip) {
         return !selected.length || selected.includes(ip) || edges.some(e => (e[0][0] === ip && selected.includes(e[0][1])) || (e[0][1] === ip && selected.includes(e[0][0])));
@@ -120,6 +180,9 @@ Rectangle {
         let n = nodes[i], p = point(i);
         selected = [n.ip];
         desk.node = n;
+        s.panel = true;
+        if (desk.width < 1000)
+            desk.floating = true;
         dx = -p[0] * zoom;
         dy = -p[1] * zoom;
     }
@@ -131,12 +194,13 @@ Rectangle {
             Layout.fillWidth: true
             ComboBoxControl {
                 id: mode
+                onCurrentIndexChanged: graph.reset()
                 Layout.preferredWidth: Math.min(204, graph.width * 0.35)
                 model: ["Network topology", "Conversations", "Endpoints", "Protocols", "Traffic timeline", "Bandwidth · B/s", "Packet rate · pps", "DNS queries", "TCP timeline", "Review timeline", "Agent assignments", "Task lineage", "Evidence links", "Finding chronology", "Wireless channels"]
             }
             SearchField {
                 id: find
-                placeholderText: "IP / host"
+                placeholderText: graph.relational ? desk.trv("Tìm nút", "Find node") : "IP / host"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 65
                 onAccepted: graph.focusNode(graph.nodes.findIndex(n => (n.label || n.ip).toLowerCase().includes(text.toLowerCase())))
@@ -156,7 +220,14 @@ Rectangle {
                 onClicked: graph.neighborhood = !graph.neighborhood
             }
             IconButton {
+                visible: graph.diagram && graph.nodes.length > 0
+                glyph: "scan-line"
+                tip: desk.trv("Vừa khung", "Fit to view")
+                onClicked: graph.fit()
+            }
+            IconButton {
                 glyph: "refresh-cw"
+                tip: desk.trv("Đặt lại bố cục", "Reset layout")
                 onClicked: graph.reset()
             }
             IconButton {
@@ -182,7 +253,7 @@ Rectangle {
             Item {
                 id: view
                 anchors.fill: parent
-                visible: mode.currentIndex === 0 || graph.relational
+                visible: graph.diagram
                 MouseArea {
                     anchors.fill: parent
                     property real px
@@ -200,7 +271,7 @@ Rectangle {
                         }
                     }
                     onWheel: function (e) {
-                        graph.zoom = Math.max(0.25, Math.min(5, graph.zoom * (e.angleDelta.y > 0 ? 1.12 : 0.89)));
+                        graph.zoomAt(e.x - width / 2, e.y - height / 2, Math.pow(1.12, e.angleDelta.y / 120));
                     }
                 }
                 Item {
@@ -289,23 +360,87 @@ Rectangle {
                                 onPressed: function (e) {
                                     px = e.x;
                                     py = e.y;
-                                    graph.selected = e.modifiers & Qt.ControlModifier ? graph.selected.concat([modelData.ip]) : [modelData.ip];
-                                    desk.node = modelData;
+                                    const id = modelData.ip;
+                                    graph.selected = !(e.modifiers & Qt.ControlModifier) ? [id] : graph.selected.includes(id) ? graph.selected.filter(v => v !== id) : graph.selected.concat([id]);
+                                    if (!graph.selected.length)
+                                        graph.neighborhood = false;
+                                    desk.node = graph.nodes.find(n => n.ip === graph.selected[graph.selected.length-1]) || {};
                                     s.panel = true;
                                     if (desk.width < 1000)
                                         desk.floating = true;
                                 }
                                 onPositionChanged: function (e) {
                                     if (pressed) {
-                                        let m = Object.assign({}, graph.positions);
-                                        m[index] = [host.pt[0] + e.x - px, host.pt[1] + e.y - py];
+                                        let m = new Map(graph.positions);
+                                        m.set(modelData.ip, [host.pt[0] + e.x - px, host.pt[1] + e.y - py]);
                                         graph.positions = m;
                                     }
                                 }
                                 onDoubleClicked: graph.focusNode(index)
                             }
+                            GlassButton {
+                                anchors.left: parent.right
+                                anchors.verticalCenter: parent.top
+                                visible: modelData.kind === "evidence" && modelData.findings > 0
+                                active: graph.folded.includes(modelData.ip)
+                                text: visible ? (active ? "+ " : "− ") + modelData.findings : ""
+                                implicitHeight: 24
+                                tip: desk.trv("Thu gọn / mở phát hiện", "Collapse / expand findings")
+                                onClicked: graph.toggleGroup(modelData.ip)
+                            }
                         }
                     }
+                }
+            }
+            Rectangle {
+                id: overview
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: 12
+                width: 148
+                height: 88
+                visible: graph.diagram && graph.nodes.length > 1 && view.width > 440 && view.height > 230
+                         && (graph.zoom * graph.bounds.width > view.width || graph.zoom * graph.bounds.height > view.height
+                             || Math.abs(graph.dx) > 20 || Math.abs(graph.dy) > 20)
+                clip: true
+                radius: 8
+                color: Qt.alpha(th.base, 0.94)
+                border.color: th.line
+                readonly property real ratio: Math.min((width - 14) / graph.bounds.width, (height - 14) / graph.bounds.height)
+                readonly property real ox: width / 2 - (graph.bounds.x + graph.bounds.width / 2) * ratio
+                readonly property real oy: height / 2 - (graph.bounds.y + graph.bounds.height / 2) * ratio
+                Repeater {
+                    model: overview.visible ? graph.nodes : []
+                    Rectangle {
+                        required property int index
+                        required property var modelData
+                        visible: !graph.neighborhood || graph.isNeighbor(modelData.ip)
+                        x: overview.ox + graph.point(index)[0] * overview.ratio - 2
+                        y: overview.oy + graph.point(index)[1] * overview.ratio - 2
+                        width: 4
+                        height: 4
+                        radius: 2
+                        color: graph.selected.includes(modelData.ip) ? th.active : th.muted
+                    }
+                }
+                Rectangle {
+                    x: overview.ox - (view.width / 2 + graph.dx) * overview.ratio / graph.zoom
+                    y: overview.oy - (view.height / 2 + graph.dy) * overview.ratio / graph.zoom
+                    width: view.width * overview.ratio / graph.zoom
+                    height: view.height * overview.ratio / graph.zoom
+                    border.color: th.active
+                    color: th.selected
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.CrossCursor
+                    function centerAt(e) {
+                        graph.dx = (overview.ox - e.x) * graph.zoom / overview.ratio;
+                        graph.dy = (overview.oy - e.y) * graph.zoom / overview.ratio;
+                    }
+                    onPressed: e => centerAt(e)
+                    onPositionChanged: e => { if (pressed) centerAt(e); }
+                    onWheel: e => graph.zoomAt(0, 0, Math.pow(1.12, e.angleDelta.y / 120))
                 }
             }
             ListView {
@@ -380,7 +515,7 @@ Rectangle {
             Txt {
                 anchors.centerIn: parent
                 visible: graph.relational ? !graph.nodes.length : !desk.frames || (!graph.nodes.length && mode.currentIndex === 0)
-                text: desk.trv("Chưa có dữ liệu mạng", "No network data")
+                text: graph.relational ? desk.trv("Chưa có dữ liệu liên kết", "No records to link") : desk.trv("Chưa có dữ liệu mạng", "No network data")
                 secondary: true
             }
         }

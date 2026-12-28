@@ -22,6 +22,8 @@ Rectangle {
         let h = p.http || {};
         if (!h.raw)
             return desk.trv("Gói này không chứa HTTP/1 đã giải mã.", "No decoded HTTP/1 message in this frame.");
+        if (mode === 6)
+            return h.headers ? [h.first].concat(h.headers).join("\n") : h.message;
         if (mode === 3)
             return h.json || "No complete JSON body";
         if (mode === 0)
@@ -42,7 +44,7 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             ComboBoxControl {
-                model: ["Pretty", "Raw · masked", "HEX", "JSON", "Tree", "Compare"]
+                model: ["Pretty", "Raw · masked", "HEX", "JSON", "Tree", "Compare", desk.trv("Tiêu đề HTTP", "HTTP headers")]
                 Layout.preferredWidth: 145
                 onActivated: traffic.mode = currentIndex
             }
@@ -61,6 +63,14 @@ Rectangle {
                 glyph: "files"
                 onClicked: packetModel.copy(traffic.body(desk.packet))
             }
+        }
+        Txt {
+            Layout.fillWidth: true
+            visible: !!traffic.current.truncated || (traffic.mode === 5 && !!traffic.previous.http?.truncated)
+            color: th.warn
+            size: 11
+            text: desk.trv("Bản xem trước chưa đầy đủ. Giới hạn 128 KiB và 200 tiêu đề mỗi gói.", "Incomplete preview. Up to 128 KiB and 200 headers per frame.")
+            wrapMode: Text.Wrap
         }
         JsonTree {
             Layout.fillWidth: true

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 pub mod agents;
+mod backup;
 pub mod db;
 pub mod ingest;
 pub mod review;
@@ -16,6 +17,8 @@ pub fn now() -> String {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Finding {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<sentrix_network::FrameLink>,
     pub id: String,
     pub title: String,
     pub severity: String,

@@ -15,6 +15,13 @@ Rectangle {
     property bool archived: false
     property bool live: ["Running", "Queued", "Paused"].includes(task.state)
     property var reviewers: []
+    readonly property var visibleTasks: {
+        const needle = search.text.trim().toLowerCase();
+        const state = statusFilter.visible && statusFilter.currentIndex > 0 ? statusFilter.currentText : "";
+        return s.tasks.filter(t => (t.state === "Archived") === page.archived
+                              && (!state || t.state === state)
+                              && (t.name + " " + t.id + " " + t.agents.join(" ")).toLowerCase().includes(needle));
+    }
     function request(action, id = picked, name = "") {
         desk.act("review", JSON.stringify({
             action: action,
@@ -35,7 +42,7 @@ Rectangle {
     Timer {
         interval: 850
         repeat: true
-        running: page.visible && !s.busy && !desk.minimized && s.tasks.some(t => ["Queued", "Running", "Paused"].includes(t.state))
+        running: page.visible && !s.busy && !desk.minimized && s.tasks.some(t => ["Queued", "Running"].includes(t.state))
         onTriggered: page.request("list")
     }
     ColumnLayout {
@@ -66,7 +73,14 @@ Rectangle {
             SearchField {
                 id: search
                 Layout.fillWidth: true
-                placeholderText: desk.trv("Tên hoặc mã tác vụ", "Name or task ID")
+                placeholderText: desk.trv("Tên, mã hoặc agent", "Name, ID or agent")
+            }
+            ComboBoxControl {
+                id: statusFilter
+                visible: page.width >= 660 && !page.archived
+                Layout.preferredWidth: 142
+                model: [desk.trv("Mọi trạng thái", "All statuses"), "Queued", "Running", "Paused", "Completed", "Failed", "Cancelled"]
+                Accessible.name: desk.trv("Lọc trạng thái", "Filter by status")
             }
             SegmentedControl {
                 options: [desk.trv("Hiện tại", "Current"), desk.trv("Lưu trữ", "Archived")]
@@ -121,7 +135,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            model: s.tasks.filter(t => (t.state === "Archived") === page.archived && (t.name + " " + t.id).toLowerCase().includes(search.text.toLowerCase()))
+            model: page.visibleTasks
             ScrollBar.vertical: ScrollBar {}
             delegate: Rectangle {
                 id: line
@@ -210,17 +224,18 @@ Rectangle {
                     color: th.active
                 }
                 Txt {
-                    text: desk.trv("Rà soát các bằng chứng đã nhập", "Review imported evidence")
+                    text: s.tasks.length ? desk.trv("Không có tác vụ phù hợp", "No matching tasks") : desk.trv("Rà soát các bằng chứng đã nhập", "Review imported evidence")
                     secondary: true
                 }
             }
         }
         Flow {
-            visible: !!page.picked
+            visible: !!page.picked && page.visibleTasks.some(t => t.id === page.picked)
             Layout.fillWidth: true
             spacing: 5
             GlassButton {
-                text: page.task.state === "Paused" ? "Resume" : "Pause"
+                text: page.task.state === "Paused" ? desk.trv("Tiếp tục", "Resume") : desk.trv("Tạm dừng", "Pause")
+                tip: page.task.state === "Paused" ? desk.trv("Giữ kết quả đã lưu và rà soát phần còn lại", "Keep committed results and review remaining documents") : ""
                 visible: page.live
                 onClicked: page.request(page.task.state === "Paused" ? "resume" : "pause")
             }
@@ -230,7 +245,8 @@ Rectangle {
                 onClicked: page.request("cancel")
             }
             GlassButton {
-                text: "Retry"
+                text: desk.trv("Chạy lại", "Retry")
+                tip: desk.trv("Rà soát từ đầu và thay kết quả cũ", "Restart from the first document and replace existing results")
                 visible: !page.live
                 onClicked: page.request("retry")
             }
@@ -352,6 +368,8 @@ Rectangle {
                             agents: page.reviewers
                         }));
                         page.archived = false;
+                        statusFilter.currentIndex = 0;
+                        search.clear();
                         createBox.close();
                     }
                 }

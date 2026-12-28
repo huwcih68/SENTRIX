@@ -8,6 +8,7 @@ mod wireless;
 
 use anyhow::{Result, ensure};
 use etherparse::{NetSlice, SlicedPacket, TransportSlice};
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::Read,
@@ -24,10 +25,45 @@ pub struct Analysis {
 
 #[derive(Debug)]
 pub struct Finding {
+    pub source: FrameLink,
     pub title: String,
     pub severity: String,
     pub evidence: String,
     pub remediation: String,
+}
+
+/// One-based ordinals within the capture identified by the owning record's digest.
+/// Byte offsets are resolved only after the selected frame has been reverified.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FrameLink {
+    pub number: u64,
+    pub previous: Option<u64>,
+    pub field: EvidenceField,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EvidenceField {
+    HttpStart,
+    HttpAuthorization,
+    ArpSender,
+    WifiPrivacy,
+    WifiControl,
+    #[serde(other)]
+    Unknown,
+}
+
+impl EvidenceField {
+    pub fn name(self) -> Option<&'static str> {
+        match self {
+            Self::HttpStart => Some("Start line"),
+            Self::HttpAuthorization => Some("Authorization"),
+            Self::ArpSender => Some("Sender hardware"),
+            Self::WifiPrivacy => Some("Privacy flag"),
+            Self::WifiControl => Some("Frame control"),
+            Self::Unknown => None,
+        }
+    }
 }
 
 pub fn analyze(data: &[u8], cancelled: &AtomicBool) -> Result<Analysis> {
@@ -110,12 +146,25 @@ fn top<K: Ord>(map: &BTreeMap<K, Count>, limit: usize) -> Vec<(&K, &Count)> {
 }
 
 impl Stats {
-    fn finding(&mut self, title: &str, severity: &str, evidence: String, remediation: &str) {
+    fn finding(
+        &mut self,
+        field: EvidenceField,
+        previous: Option<u64>,
+        title: &str,
+        severity: &str,
+        evidence: String,
+        remediation: &str,
+    ) {
         if self.findings.len() >= MAX_FINDINGS {
             self.omitted += 1;
             return;
         }
         self.findings.push(Finding {
+            source: FrameLink {
+                number: self.n,
+                previous,
+                field,
+            },
             title: title.into(),
             severity: severity.into(),
             evidence,
@@ -197,6 +246,8 @@ impl Stats {
                             && old != hw
                         {
                             self.finding(
+                                EvidenceField::ArpSender,
+                                Some(first),
                                 "ARP address mapping changed",
                                 "Medium",
                                 format!("Packets #{first} and #{} · {ip} · {} → {}",
@@ -243,13 +294,7 @@ impl Stats {
         } else if protocol == "TCP" {
             if http_header(payload) {
                 self.mark("HTTP");
-                let auth = payload[..payload.len().min(8192)]
-                    .split(|&b| b == b'\n')
-                    .take_while(|line| !line.is_empty() && *line != b"\r")
-                    .any(|line| {
-                        line.get(..14)
-                            .is_some_and(|s| s.eq_ignore_ascii_case(b"authorization:"))
-                    });
+                let auth = authorization_offset(payload).is_some();
                 if self.http_seen.len() < MAX_KEYS && self.http_seen.insert((src, dst, auth)) {
                     let (title, severity) = if auth {
                         ("Authorization header in cleartext HTTP", "High")
@@ -257,6 +302,8 @@ impl Stats {
                         ("Cleartext HTTP observed", "Low")
                     };
                     self.finding(
+                        if auth { EvidenceField::HttpAuthorization } else { EvidenceField::HttpStart },
+                        None,
                         title,
                         severity,
                         format!("Packet #{} · {} → {} · HTTP/1.x", self.n, flow.1, flow.2),
@@ -357,6 +404,24 @@ fn dns_header(mut data: &[u8], tcp: bool) -> bool {
         data = &rest[..n];
     }
     data.len() >= 12 && (data[2] >> 3) & 15 <= 6 && (data[2] & 128 != 0 || data[4..6] != [0, 0])
+}
+
+/// Match only the field name in the bounded header, never text in the body.
+fn authorization_offset(payload: &[u8]) -> Option<usize> {
+    let mut offset = 0;
+    for line in payload[..payload.len().min(8192)].split_inclusive(|&b| b == b'\n') {
+        if line == b"\r\n" || line == b"\n" {
+            break;
+        }
+        if line
+            .get(..14)
+            .is_some_and(|s| s.eq_ignore_ascii_case(b"authorization:"))
+        {
+            return Some(offset);
+        }
+        offset += line.len();
+    }
+    None
 }
 
 fn http_header(data: &[u8]) -> bool {

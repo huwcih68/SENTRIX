@@ -2,6 +2,7 @@
 //! The original file is reopened on demand and each selected frame is verified.
 use super::*;
 use sentrix_network::frame::{Header, decode, mac};
+use sentrix_network::{EvidenceField, FrameLink};
 use sha2::{Digest, Sha256};
 use std::{
     cmp::Ordering as Cmp,
@@ -87,6 +88,7 @@ pub struct Table {
     capture: Arc<Capture>,
     order: Arc<Vec<usize>>,
     mode: u8,
+    trace: Option<EvidenceField>,
 }
 thread_local! {static CURRENT:std::cell::RefCell<Table>=Default::default();}
 pub fn publish(table: Table) {
@@ -204,7 +206,68 @@ fn query(cap: Arc<Capture>, q: Query, cancel: &AtomicBool) -> Result<Table> {
         capture: cap,
         order: Arc::new(order),
         mode: q.mode,
+        trace: None,
     })
+}
+
+/// Legacy records used a fixed English evidence prefix instead of structured links.
+/// Keep the fallback confined to that format, never infer offsets from display text.
+pub fn frame_link(f: &sentrix_core::Finding) -> Option<FrameLink> {
+    if let Some(link) = f.frame {
+        return Some(link);
+    }
+    let field = match f.title.as_str() {
+        "Authorization header in cleartext HTTP" => EvidenceField::HttpAuthorization,
+        "Cleartext HTTP observed" => EvidenceField::HttpStart,
+        "ARP address mapping changed" => EvidenceField::ArpSender,
+        "Open Wi-Fi advertised" | "Possible rogue AP / evil twin — verify inventory" => {
+            EvidenceField::WifiPrivacy
+        }
+        "Possible Wi-Fi deauthentication flood" => EvidenceField::WifiControl,
+        _ => EvidenceField::Unknown,
+    };
+    let prefix = f.evidence.split(" · ").next()?;
+    let (number, previous) = if field == EvidenceField::WifiControl {
+        let (_, tail) = f.evidence.rsplit_once(" · first #")?;
+        let (first, last) = tail.split_once(" · threshold #")?;
+        (last.parse().ok()?, Some(first.parse().ok()?))
+    } else if let Some(pair) = prefix.strip_prefix("Packets #") {
+        let (first, last) = pair.split_once(" and #")?;
+        (last.parse().ok()?, Some(first.parse().ok()?))
+    } else {
+        let value = prefix
+            .strip_prefix("Packet #")
+            .or_else(|| prefix.strip_prefix("Frame #"))?;
+        (value.parse().ok()?, None)
+    };
+    Some(FrameLink {
+        number,
+        previous,
+        field,
+    })
+}
+
+impl Table {
+    fn evidence(&self, link: FrameLink) -> Result<Self> {
+        let mut order = Vec::with_capacity(2);
+        for n in link.previous.into_iter().chain([link.number]) {
+            ensure!(
+                n > 0 && n <= self.capture.frames.len() as u64,
+                "Evidence frame outside capture"
+            );
+            order.push(n as usize - 1);
+        }
+        ensure!(
+            link.previous.is_none_or(|p| p < link.number),
+            "Invalid evidence sequence"
+        );
+        Ok(Self {
+            capture: self.capture.clone(),
+            order: Arc::new(order),
+            mode: self.mode,
+            trace: Some(link.field),
+        })
+    }
 }
 #[derive(Default)]
 struct Host {
@@ -315,7 +378,10 @@ fn inspect(t: Table, row: usize) -> Result<Value> {
         .find(|x| x.layer && x.name == "HTTP")
         .map(|x| traffic::http(&b[x.start..x.start + x.len]));
     let mut layers = Vec::<Value>::new();
-    for field in fields {
+    for mut field in fields {
+        if field.name == "Start line" {
+            field.value = traffic::mask(&field.value);
+        }
         let value = if field.layer {
             format!("{}   ·   {} B", field.name, field.len)
         } else {
@@ -349,8 +415,9 @@ fn inspect(t: Table, row: usize) -> Result<Value> {
     for byte in &b {
         let _ = write!(hex, "{byte:02X}");
     }
+    let trace = t.trace.and_then(EvidenceField::name);
     Ok(
-        json!({"selection":{"http":http,"time":fmt_time(f.ts),"row":row,"no":f.no,"hex":hex,"layers":layers,"summary":t.row(row),"status":f.status(),"transport":f.h.transport,"protocol":f.h.protocol,"src":t.cell(row,2),"dst":t.cell(row,3),"bytes":f.len}}),
+        json!({"selection":{"traceField":trace,"http":http,"time":fmt_time(f.ts),"row":row,"no":f.no,"hex":hex,"layers":layers,"summary":t.row(row),"status":f.status(),"transport":f.h.transport,"protocol":f.h.protocol,"src":t.cell(row,2),"dst":t.cell(row,3),"bytes":f.len}}),
     )
 }
 #[derive(Default)]
@@ -358,6 +425,19 @@ pub struct Workspace {
     table: Table,
 }
 impl Workspace {
+    pub fn trace(&mut self, link: FrameLink, ui: &Ui) -> Result<()> {
+        let table = self.table.evidence(link)?;
+        let cap = &table.capture;
+        let data = json!({
+            "table": table.order.len(), "frames": cap.frames.len(),
+            "filename": cap.path.file_name().unwrap_or_default().to_string_lossy(),
+            "stats": stats(&table), "focusRow": table.order.len() - 1,
+            "fresh": false, "trace": link
+        });
+        self.table = table.clone();
+        let _ = ui.tx.send(Event::Table(table, data));
+        Ok(())
+    }
     pub fn document(&self) -> Option<&String> {
         Some(&self.table.capture.id)
     }
@@ -446,6 +526,77 @@ impl Workspace {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[tokio::test]
+    async fn evidence_survives_reopen_and_selects_verified_arp_pair() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("arp.pcap");
+        let mut file = std::fs::File::create(&path)?;
+        for n in [0xa1b2c3d4_u32, 0x00040002, 0, 0, 65535, 1] {
+            file.write_all(&n.to_le_bytes())?;
+        }
+        for mac in [1, 2] {
+            for n in [1_u32, 0, 42, 42] {
+                file.write_all(&n.to_le_bytes())?;
+            }
+            file.write_all(&[0; 12])?;
+            file.write_all(&[8, 6, 0, 1, 8, 0, 6, 4, 0, 2])?;
+            file.write_all(&[mac; 6])?;
+            file.write_all(&[192, 0, 2, 1, 0, 0, 0, 0, 0, 0, 192, 0, 2, 2])?;
+        }
+        drop(file);
+        let stop = AtomicBool::new(false);
+        let (record, body, cap) = index(path, &stop, &Default::default())?;
+        let workspace = id();
+        let db = Store::open(dir.path(), &workspace).await?;
+        db.save(&record, &body, &stop).await?;
+        drop(db);
+        let db = Store::open(dir.path(), &workspace).await?;
+        let records = db.records().await?;
+        let f = &records[0].findings[0];
+        let link = f.frame.context("No stored ARP link")?;
+        assert_eq!(
+            link,
+            FrameLink {
+                number: 2,
+                previous: Some(1),
+                field: EvidenceField::ArpSender
+            }
+        );
+        let mut old = serde_json::to_value(f)?;
+        old.as_object_mut().unwrap().remove("frame");
+        let mut legacy: sentrix_core::Finding = serde_json::from_value(old)?;
+        assert_eq!(frame_link(&legacy), Some(link));
+        legacy.evidence = "No source #99".into();
+        assert!(frame_link(&legacy).is_none());
+        let table = Table {
+            capture: Arc::new(cap.unwrap()),
+            ..Default::default()
+        };
+        for bad in [0, 1, 3, u64::MAX] {
+            assert!(
+                table
+                    .evidence(FrameLink {
+                        number: bad,
+                        ..link
+                    })
+                    .is_err()
+            );
+        }
+        let pair = table.evidence(link)?;
+        assert_eq!(*pair.order, [0, 1]);
+        for row in 0..2 {
+            let data = inspect(pair.clone(), row)?;
+            let selected = &data["selection"];
+            assert_eq!(selected["no"], row + 1);
+            assert_eq!(selected["traceField"], "Sender hardware");
+            let field = &selected["layers"][2]["fields"][1];
+            assert_eq!(field["name"], selected["traceField"]);
+            assert_eq!(field["start"], 22);
+            assert_eq!(field["len"], 6);
+        }
+        Ok(())
+    }
     #[test]
     fn index_and_reverify() -> Result<()> {
         let mut file = tempfile::Builder::new().suffix(".pcap").tempfile()?;
@@ -480,7 +631,7 @@ mod tests {
             let p = system.process(pid).unwrap();
             (p.memory() / 1048576, p.accumulated_cpu_time())
         };
-        for n in [100000, 500000, 1000000] {
+        for n in [10000, 100000, 500000, 1000000] {
             let path = PathBuf::from(std::env::var("SENTRIX_BENCH_DIR")?)
                 .join(n.to_string())
                 .join("session.pcap");

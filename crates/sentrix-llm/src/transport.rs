@@ -141,6 +141,27 @@ pub async fn models(provider: &Provider) -> Result<Vec<String>> {
     list(provider, vault::load(provider)).await
 }
 
+/// Read-only probe. A draft key is used only for this request, never persisted.
+pub async fn discover(
+    provider: &Provider,
+    draft_key: &str,
+    cancelled: &AtomicBool,
+) -> Result<Vec<String>> {
+    let credentials = async {
+        if draft_key.is_empty() {
+            vault::load(provider).await
+        } else {
+            vault::validate_key(draft_key)?;
+            Ok(Some(SecretString::from(draft_key.to_owned())))
+        }
+    };
+    tokio::select! {
+        biased;
+        _ = wait_cancel(cancelled) => bail!("Model discovery cancelled"),
+        result = list(provider, credentials) => result,
+    }
+}
+
 pub(super) async fn list(
     provider: &Provider,
     credentials: impl Future<Output = Result<Option<SecretString>>>,

@@ -16,7 +16,16 @@ Item {
     id: probe
     property int step: 0
     property bool initialSidebar: false
+    property string findingKey: ""
     TestEvent { id: input }
+    function networkView(item) {
+        if (item.objectName === "networkAnalysis") return item
+        for (const child of item.children) {
+            let result = networkView(child)
+            if (result) return result
+        }
+        return null
+    }
     function verify(label, actual) {
         console.log("check", label, actual ? "OK" : "FAILED")
         if (!actual) {
@@ -77,7 +86,10 @@ Item {
                 packetModel.snapshot(desk, 0)
                 let link=s.related.find(x=>x.no===3)
                 verify("link",!!link)
-                if (link) desk.act("open","f:"+link.id)
+                if (link) {
+                    findingKey = "f:" + link.id
+                    desk.act("open",findingKey)
+                }
                 break
             case 10:
                 verify("finding",s.dialog===5)
@@ -86,7 +98,35 @@ Item {
             case 11:
                 if (desk.count!==1||!desk.packet.no) {step--;return}
                 verify("trace",desk.packet.no===3&&desk.packet.protocol==="HTTP"&&s.dialog===0)
+                let net = networkView(desk.contentItem)
+                verify("field", net && net.details && !net.traffic && net.field.name==="Start line"
+                    && net.field.start===54 && net.field.len===14
+                    && desk.packet.hex.slice(108,136)==="474554202F20485454502F312E31")
                 packetModel.snapshot(desk, 1)
+                desk.go(5)
+                desk.act("open", findingKey)
+                break
+            case 12:
+                if (s.dialog !== 5) {step--;return}
+                verify("initial status", s.current_status === "Open")
+                desk.act("status", "Investigating")
+                break
+            case 13:
+                if (s.dialog !== 0) {step--;return}
+                s.filter = "Low|Investigating"
+                s.offset = 0
+                desk.act("search", "")
+                break
+            case 14:
+                if (s.rows.length !== 1) {step--;return}
+                verify("combined filters", s.rows[0].key === findingKey && s.rows[0].tag === "Low")
+                desk.act("open", findingKey)
+                break
+            case 15:
+                if (s.dialog !== 5) {step--;return}
+                verify("review history", s.current_status === "Investigating"
+                    && s.detail.includes("Review history") && s.detail.includes("Investigating"))
+                packetModel.snapshot(desk, 2)
                 t.stop()
                 Qt.quit()
             }
@@ -101,4 +141,5 @@ env=dict(os.environ, SENTRIX_DATA_DIR=str(work/'data'), SENTRIX_SCREENSHOTS=str(
 p=subprocess.run([str(root/'target/debug/sentrix-app.exe')],cwd=work,env=env,timeout=55,capture_output=True)
 log=p.stderr.decode('utf8','replace')
 print(log)
-assert p.returncode==0 and 'FAILED' not in log and 'check trace OK' in log and 'Error:' not in log
+assert p.returncode==0 and 'FAILED' not in log and 'check trace OK' in log and 'check field OK' in log and 'Error:' not in log
+assert 'check review history OK' in log and 'check combined filters OK' in log

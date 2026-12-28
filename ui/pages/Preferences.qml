@@ -9,6 +9,35 @@ GlassSurface {
     frost: true
     clip: true
     tint: th.base
+    readonly property bool checkedRoute: s.provider_check.route === s.providerRoute && s.provider_check.endpoint === s.endpoint.trim()
+    readonly property var meter: {
+        let result = { runs: 0, failed: 0, tokens: 0, estimated: false, priced: 0, usd: 0 };
+        for (let run of s.agent_runs) {
+            if (run.provider !== s.providerRoute)
+                continue;
+            result.runs++;
+            if (!run.ok)
+                result.failed++;
+            if (run.usage) {
+                result.tokens += run.usage.input + run.usage.output;
+                result.estimated = result.estimated || run.usage.estimated;
+            }
+            if (typeof run.usd === "number") {
+                result.usd += run.usd;
+                result.priced++;
+            }
+        }
+        return result;
+    }
+    function clearCheck() {
+        s.models = "";
+        s.provider_check = {};
+    }
+    function chooseModel(value) {
+        if (s.model_id && s.model_id !== value)
+            s.billing = s.billing.split("/")[0].trim();
+        s.model_id = value;
+    }
     ScrollView {
         id: scroll
         anchors.fill: parent
@@ -89,10 +118,20 @@ GlassSurface {
                 spacing: 12
                 ComboBoxControl {
                     model: ["Ollama", "LM Studio", "OpenAI", "Anthropic", "Gemini", "DeepSeek", "OpenAI-compatible", "Custom"]
+                    enabled: !s.busy
                     currentIndex: Math.max(0, model.indexOf(s.provider))
                     onActivated: {
                         s.secret = "";
                         desk.act("preset", currentText);
+                    }
+                }
+                ComboBoxControl {
+                    enabled: !s.busy
+                    model: Array.from({length: 8}, (_, i) => desk.trv("Hồ sơ ", "Profile ") + (i + 1) + (s.provider_routes.includes(s.provider + (i ? " #" + (i + 1) : "")) ? "  ✓" : ""))
+                    currentIndex: s.provider_slot
+                    onActivated: {
+                        s.secret = "";
+                        desk.act("provider-slot", currentIndex);
                     }
                 }
                 ToggleSwitch {
@@ -108,22 +147,31 @@ GlassSurface {
             }
             GlassInput {
                 Layout.fillWidth: true
+                enabled: !s.busy
                 text: s.endpoint
                 placeholderText: "API endpoint"
-                onTextEdited: s.endpoint = text
+                onTextEdited: {
+                    s.secret = "";
+                    page.clearCheck();
+                    s.endpoint = text;
+                }
             }
             GlassInput {
                 Layout.fillWidth: true
                 text: s.model_id
                 placeholderText: "Model ID"
-                onTextEdited: s.model_id = text
+                onTextEdited: page.chooseModel(text)
             }
             GlassInput {
                 Layout.fillWidth: true
                 text: s.secret
+                enabled: !s.busy
                 placeholderText: "API key  ·  OS vault"
                 echoMode: TextInput.Password
-                onTextEdited: s.secret = text
+                onTextEdited: {
+                    page.clearCheck();
+                    s.secret = text;
+                }
             }
             Txt {
                 Layout.fillWidth: true
@@ -153,24 +201,71 @@ GlassSurface {
                 Layout.fillWidth: true
                 spacing: 8
                 GlassButton {
-                    text: desk.trv("Lưu cài đặt", "Save settings")
+                    text: desk.trv("Lưu làm mặc định", "Save as default")
+                    enabled: !s.busy
                     primary: true
                     onClicked: desk.act("settings")
                 }
                 GlassButton {
-                    text: desk.trv("Lấy danh sách model", "List models")
+                    text: desk.trv("Thử kết nối và lấy model", "Test connection and list models")
                     enabled: !s.offline && !s.busy
                     onClicked: desk.act("models")
                 }
                 GlassButton {
                     text: desk.trv("Xóa khóa", "Delete key")
+                    enabled: !s.busy
                     onClicked: s.dialog = 15
                 }
                 ComboBoxControl {
-                    visible: !!s.models
+                    visible: page.checkedRoute && !!s.models
                     model: s.models.split("\n")
-                    onActivated: s.model_id = currentText
+                    onActivated: page.chooseModel(currentText)
                 }
+            }
+            Txt {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                secondary: true
+                size: 12
+                text: s.offline ? desk.trv("Ngoại tuyến", "Offline") : !page.checkedRoute ? desk.trv("Chưa kiểm tra. Thử kết nối chỉ đọc danh sách model và không lưu thay đổi.", "Untested. Checking only reads the model list and leaves settings unchanged.") : (s.provider_check.ok ? desk.trv("Đã kết nối", "Connected") + "  ·  " + (s.models ? s.models.split("\n").length : 0) + " models" : s.provider_check.error) + "  ·  " + s.provider_check.ms + " ms"
+            }
+            Txt {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                size: 12
+                text: s.providerRoute + desk.trv(" trong 200 lượt gần nhất", " in the last 200 runs") + "  ·  " + page.meter.runs + desk.trv(" lượt, ", " runs, ") + page.meter.failed + desk.trv(" lỗi", " failed") + "  ·  " + (page.meter.estimated ? "≈ " : "") + page.meter.tokens + " tokens  ·  " + (page.meter.priced ? "≈ " + page.meter.usd.toFixed(6) + " USD (" + page.meter.priced + "/" + page.meter.runs + ")" : desk.trv("Chưa có chi phí", "Cost unavailable"))
+            }
+            Txt {
+                strong: true
+                text: desk.trv("Mô hình theo tác nhân", "Agent models")
+            }
+            Flow {
+                Layout.fillWidth: true
+                spacing: 8
+                ComboBoxControl {
+                    id: agent
+                    model: s.builtin_roles
+                    implicitWidth: 190
+                }
+                ComboBoxControl {
+                    id: routing
+                    implicitWidth: 220
+                    model: [desk.trv("Mặc định", "Default")].concat(s.provider_routes)
+                    currentIndex: Math.max(0, model.indexOf(s.agent_meta[agent.currentText]?.provider || ""))
+                }
+                GlassButton {
+                    text: desk.trv("Áp dụng", "Apply")
+                    enabled: !!agent.currentText && !s.busy
+                    onClicked: desk.act("assign-route", JSON.stringify([agent.currentText, routing.currentIndex > 0 ? routing.currentText : ""]))
+                }
+            }
+            Txt {
+                Layout.fillWidth: true
+                secondary: true
+                wrapMode: Text.Wrap
+                size: 12
+                readonly property var saved: s.agent_meta[agent.currentText] || s.agent_meta[""] || ({})
+                text: desk.trv("Đang dùng khi chọn trực tiếp", "Active when selected directly") + "  ·  " + (saved.provider || "—") + "  ·  " + (saved.model || "—")
             }
             Txt {
                 text: desk.trv("Ghi chú riêng của workspace", "Workspace notes")

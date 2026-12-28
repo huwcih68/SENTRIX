@@ -18,6 +18,7 @@ try {
     python -c "import sys,subprocess,pathlib; p=subprocess.run([sys.argv[1]],capture_output=True,timeout=420); pathlib.Path(sys.argv[2]).write_bytes(p.stderr);sys.exit(p.returncode)" $Binary "$env:SENTRIX_DATA_DIR/qt.log"
     if ($LASTEXITCODE) {throw 'Native Qt run failed. Check qt.log'}
     $log = Get-Content -LiteralPath "$env:SENTRIX_DATA_DIR/qt.log" -Raw
+    if (!$log.Contains("evidence graph true")) {throw "Evidence graph navigation failed"}
     foreach ($pattern in @('capture 20 rows 257 frame 2 true','capture 21 rows 127 frame 3 true','float 22 true','float 23 true','isolation QA isolated 0 0 0','trace 18 0 145 selected 145','byte36 Destination port 36 2','capture 36 rows 640 frame 1 true')) {
         if (!$log.Contains($pattern)) {throw "Expected $pattern"}
     }

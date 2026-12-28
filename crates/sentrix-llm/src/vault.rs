@@ -8,16 +8,25 @@ use secrecy::SecretString;
 use sha2::{Digest, Sha256};
 
 #[cfg(any(windows, target_os = "linux"))]
-fn entry(provider: &Provider) -> Result<keyring::Entry> {
+pub(super) fn account(provider: &Provider) -> Result<String> {
     provider.validate()?;
     let endpoint = provider.endpoint()?;
-    let identifier = format!(
+    let mut identifier = format!(
         "{}:{}",
         provider.kind,
         endpoint.as_str().trim_end_matches('/')
     );
     // Hash case-sensitive paths before they reach a case-insensitive vault.
-    let account = format!("{:x}", Sha256::digest(identifier.as_bytes()));
+    if provider.slot != 0 {
+        identifier.push('\0');
+        identifier.push_str(&provider.slot.to_string());
+    }
+    Ok(format!("{:x}", Sha256::digest(identifier.as_bytes())))
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+fn entry(provider: &Provider) -> Result<keyring::Entry> {
+    let account = account(provider)?;
     #[cfg(windows)]
     let result = keyring::Entry::new("org.sentrix.provider", &account);
     #[cfg(target_os = "linux")]
@@ -31,12 +40,17 @@ fn entry(provider: &Provider) -> Result<keyring::Entry> {
     result.map_err(|_| anyhow!("OS credential service unavailable"))
 }
 
-/// Blocking OS call. The caller owns and should wipe its original input.
-pub fn save_key(provider: &Provider, key: &str) -> Result<()> {
+pub(super) fn validate_key(key: &str) -> Result<()> {
     ensure!(
         !key.is_empty() && key.len() <= 1200 && key.bytes().all(|b| b.is_ascii_graphic()),
         "Invalid API key"
     );
+    Ok(())
+}
+
+/// Blocking OS call. The caller owns and should wipe its original input.
+pub fn save_key(provider: &Provider, key: &str) -> Result<()> {
+    validate_key(key)?;
     #[cfg(any(windows, target_os = "linux"))]
     {
         entry(provider)?

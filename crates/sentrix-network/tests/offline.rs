@@ -1,5 +1,5 @@
 use etherparse::PacketBuilder;
-use sentrix_network::{analyze, analyze_reader};
+use sentrix_network::{EvidenceField, FrameLink, analyze, analyze_reader, frame::decode};
 use std::{io::BufReader, sync::atomic::AtomicBool};
 
 static RUN: AtomicBool = AtomicBool::new(false);
@@ -47,12 +47,47 @@ fn network_flows_and_sensitive_data_redaction() {
     assert!(a.summary.contains("4 packets") && a.summary.contains("2 flows"));
     assert_eq!(a.findings.len(), 1);
     assert_eq!(a.findings[0].severity, "High");
+    assert_eq!(
+        a.findings[0].source,
+        FrameLink {
+            number: 1,
+            previous: None,
+            field: EvidenceField::HttpAuthorization
+        }
+    );
     assert!(a.findings[0].evidence.contains("#1"));
     let text = format!("{a:?}");
     for tag in ["HTTP", "TLS record", "IPv6", "DNS", "192.0.2.7", "Unix 123"] {
         assert!(text.contains(tag));
     }
     assert!(!text.contains("never-persist-this") && !text.contains("my-private-path"));
+}
+
+#[test]
+fn authorization_selects_name_only_and_ignores_body_and_incomplete_names() {
+    for (head, expected) in [
+        (
+            "HTTP/1.1 200 OK\r\nX: test\r\naUthorizatioN: PRIVATE\r\n\r\n",
+            true,
+        ),
+        ("GET / HTTP/1.1\r\n\r\nAuthorization: PRIVATE", false),
+        ("GET / HTTP/1.1\r\nAuthorization", false),
+    ] {
+        let packet = http(head.as_bytes());
+        let mut fields = vec![];
+        decode(1, &packet, Some(&mut fields));
+        let field = fields.iter().find(|f| f.name == "Authorization");
+        assert_eq!(field.is_some(), expected);
+        if let Some(f) = field {
+            assert_eq!(&packet[f.start..f.start + f.len], b"aUthorizatioN");
+            assert_eq!(f.value, "[redacted]");
+        }
+        let a = analyze(&pcap(1, &[packet]), &RUN).unwrap();
+        assert_eq!(
+            a.findings[0].source.field == EvidenceField::HttpAuthorization,
+            expected
+        );
+    }
 }
 
 fn block(out: &mut Vec<u8>, kind: u32, payload: &[u8], big: bool) {
@@ -170,6 +205,43 @@ fn radio_inventory_and_observable_alert_thresholds() {
     frames.push(management(1, 0xc0, false));
     let updated = analyze(&pcap(127, &frames), &RUN).unwrap();
     assert_eq!(updated.findings.len(), 3);
+    let links: Vec<_> = updated.findings.iter().map(|f| f.source).collect();
+    assert_eq!(
+        links[0],
+        FrameLink {
+            number: 2,
+            previous: None,
+            field: EvidenceField::WifiPrivacy
+        }
+    );
+    assert_eq!(
+        links[1],
+        FrameLink {
+            number: 2,
+            previous: Some(1),
+            field: EvidenceField::WifiPrivacy
+        }
+    );
+    assert_eq!(
+        links[2],
+        FrameLink {
+            number: 22,
+            previous: Some(3),
+            field: EvidenceField::WifiControl
+        }
+    );
+    for link in links {
+        let mut fields = vec![];
+        decode(127, &frames[link.number as usize - 1], Some(&mut fields));
+        let f = fields
+            .iter()
+            .find(|f| Some(f.name) == link.field.name())
+            .unwrap();
+        assert_eq!(
+            (f.start, f.len),
+            if link.number == 22 { (13, 2) } else { (47, 1) }
+        );
+    }
     assert!(updated.findings[2].evidence.contains("#22"));
     assert!(
         updated

@@ -105,6 +105,9 @@ pub fn decode(link: u16, data: &[u8], mut fields: Option<&mut Vec<Field>>) -> He
             h.protocol = "802.11";
             layer!("IEEE 802.11", pos, data.len() - pos);
             field!("Frame control", mac(&data[pos..pos + 2]), pos, 2);
+            if matches!(data[pos], 0x80 | 0x50) && data.len() >= pos + 36 {
+                field!("Privacy flag", data[pos + 34] & 0x10 != 0, pos + 34, 1);
+            }
             h.dest_mac = data.get(pos + 4..pos + 10).and_then(|v| v.try_into().ok());
             let control = data[pos] & 0x0c == 4;
             if !control {
@@ -299,6 +302,17 @@ pub fn decode(link: u16, data: &[u8], mut fields: Option<&mut Vec<Field>>) -> He
     } else if tcp && super::http_header(payload) {
         h.protocol = "HTTP";
         layer!("HTTP", i, payload.len());
+        if fields.is_some()
+            && let Some(at) = super::authorization_offset(payload)
+        {
+            // Select the name only. The header value must not be copied to tree metadata.
+            field!(
+                "Authorization",
+                "[redacted]",
+                i + at,
+                b"Authorization".len()
+            );
+        }
         let line = payload
             .split(|b| *b == 13 || *b == 10)
             .next()

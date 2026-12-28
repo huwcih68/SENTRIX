@@ -40,6 +40,11 @@ QtObject {
     property string profile_id: ""
     property string prompt: ""
     property string provider: ""
+    property int provider_slot: 0
+    property var provider_routes: []
+    property var provider_check: ({})
+    property var builtin_roles: []
+    readonly property string providerRoute: provider + (provider_slot ? " #" + (provider_slot + 1) : "")
     property string query: ""
     property string question: ""
     property string ram: ""

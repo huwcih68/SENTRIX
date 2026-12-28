@@ -10,6 +10,12 @@ Bộ phân tích thụ động nhận dữ liệu đã được người dùng c
 - IEEE 802.11 thuần và Radiotap v0. Đọc beacon, probe response, BSSID, SSID, kênh DS hoặc tần số, RSSI dBm nếu adapter cung cấp, RSN AKM và WPA. SSID có thể bị giả mạo. Không khẳng định đã kiểm thử phần cứng AR9271.
 - Cảnh báo kèm số thứ tự gói tính từ 1. HTTP có header Authorization được đánh dấu mức cao mà không lưu giá trị. ARP đổi MAC cần kiểm tra DHCP và dự phòng gateway. Hai BSSID cùng SSID nhưng khác trạng thái mở cần đối chiếu danh mục AP. Từ 20 khung deauthentication trên cùng BSSID trong cùng một giây Unix là tín hiệu cần kiểm tra. Các khung gửi lại hoặc AP khởi động lại có thể gây cảnh báo nhầm.
 
+## Truy về gói gốc
+
+`Finding::source` chứa một `FrameLink`. `number` là gói tạo cảnh báo, `previous` là mốc đối chiếu nếu có. Cả hai tính từ 1 theo thứ tự trong cùng tệp, độc lập với cách sắp xếp bảng. `field` định danh trường cần xem. Vị trí byte chỉ được tính khi giải mã lại gói đã kiểm tra. Cờ riêng tư Wi-Fi trỏ đến byte chứa bit 0x10. Với HTTP Authorization, vùng chọn chỉ gồm tên header. Giá trị vẫn có thể đọc được trong HEX gốc.
+
+Từ màn hình **Mối đe dọa**, chọn phát hiện rồi mở **Nguồn**. Nếu có hai mốc, bảng giữ cả hai gói và chọn mốc mới hơn. Chọn hàng còn lại để đối chiếu. Khi ứng dụng yêu cầu tệp gốc, chỉ dùng bản khớp SHA-256 của bản ghi.
+
 ## Giới hạn
 
 Giới hạn 4 MiB mỗi bản ghi hoặc block, 256 interface trên section, 2 triệu gói, 4 triệu block, 16.384 khóa mỗi bảng tổng hợp và 128 phát hiện. Kết quả liệt kê các IP, luồng có số gói lớn nhất, tối đa 64 BSSID và 24 giây đầu có quan sát. Khi hết chỗ cho khóa hoặc phát hiện, dòng cảnh báo nêu dữ liệu bị giới hạn. Container hỏng trả về lỗi. Gói không giải mã được vẫn được tính và có ví dụ số thứ tự. Lệnh hủy được kiểm tra giữa các block.

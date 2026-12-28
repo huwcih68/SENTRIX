@@ -83,6 +83,7 @@ struct Command {
     provider: Provider,
     endpoint: String,
     model_id: String,
+    provider_slot: u8,
     kind: String,
     live: bool,
     options: String,
@@ -199,6 +200,10 @@ setters! {
     set_profile_id:String,
     set_prompt:String,
     set_provider:String,
+    set_provider_slot:u8,
+    set_provider_routes:Vec<String>,
+    set_provider_check:Value,
+    set_builtin_roles:Vec<String>,
     set_query:String,
     set_question:String,
     set_ram:String,
@@ -263,6 +268,7 @@ fn dispatch(data: &str) {
             return;
         };
         cmd.provider = Provider::preset(&cmd.kind);
+        cmd.provider.slot = cmd.provider_slot;
         cmd.provider.base_url = cmd.endpoint.trim().into();
         cmd.provider.model = cmd.model_id.trim().into();
         cmd.provider.streaming = cmd.live;
@@ -298,6 +304,8 @@ fn poll() -> String {
 }
 fn show_provider(u: &mut Patch, p: &Provider) {
     u.set_provider(p.kind.clone());
+    u.set_provider_slot(p.slot);
+    u.set_provider_check(json!({}));
     u.set_endpoint(p.base_url.clone());
     u.set_model_id(p.model.clone());
     u.set_live(p.streaming);

@@ -102,6 +102,13 @@ GlassDialog {
             }
         }
         Txt {
+            visible: box.kind === 15
+            Layout.fillWidth: true
+            wrapMode: Text.WrapAnywhere
+            maximumLineCount: 3
+            text: s.providerRoute + "  ·  " + s.endpoint + "\n" + desk.trv("Xóa khóa trong kho hệ điều hành cho mọi workspace dùng chung hồ sơ và URL này.", "Remove the OS key for every workspace using this profile and URL.")
+        }
+        Txt {
             visible: box.kind === 14
             text: desk.trv("Gửi các đoạn văn bản đến Ollama trên máy này để tạo chỉ mục. Nội dung có thể nhạy cảm.", "Send text chunks to this computer’s Ollama service for indexing. Content may be sensitive.")
             Layout.fillWidth: true
@@ -124,7 +131,7 @@ GlassDialog {
         ComboBoxControl {
             visible: box.kind === 12
             Layout.fillWidth: true
-            model: s.roles.slice(0, 9)
+            model: s.builtin_roles
             currentIndex: Math.max(0, model.indexOf(s.base_role))
             onActivated: s.base_role = currentText
         }
@@ -139,7 +146,7 @@ GlassDialog {
             visible: box.kind === 12
             Layout.fillWidth: true
             ComboBoxControl {
-                model: ["Default", "Ollama", "LM Studio", "OpenAI", "Anthropic", "Gemini", "DeepSeek", "OpenAI-compatible", "Custom"]
+                model: ["Default"].concat(s.provider_routes)
                 currentIndex: Math.max(0, model.indexOf(s.agent_config.provider || "Default"))
                 onActivated: s.agent_config.provider = currentIndex ? currentText : ""
             }

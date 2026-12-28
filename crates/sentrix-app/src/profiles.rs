@@ -32,22 +32,108 @@ pub struct Profile {
     pub model: String,
     pub instructions: String,
 }
+// A new built-in (such as Evidence) may reuse a name from an older workspace.
+// Preserve the custom profile's ID and make both routes selectable.
+fn separate_builtin_names(profiles: &mut [Profile]) {
+    let mut names = profiles
+        .iter()
+        .map(|p| p.name.clone())
+        .collect::<std::collections::HashSet<_>>();
+    for profile in profiles {
+        if agents::ROLES.iter().any(|r| r.0 == profile.name) {
+            for index in 2.. {
+                let alias = format!("{} ({index})", profile.name);
+                if names.insert(alias.clone()) {
+                    profile.name = alias;
+                    break;
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn legacy_agent_does_not_shadow_builtin_or_reuse_an_existing_alias() {
+    let mut profiles = ["Evidence", "Evidence (2)"].map(|name| Profile {
+        name: name.into(),
+        id: name.into(),
+        role: 1,
+        options: Options::default(),
+        model: "preserved".into(),
+        instructions: String::new(),
+    });
+    separate_builtin_names(&mut profiles);
+    assert_eq!(profiles[0].name, "Evidence (3)");
+    assert_eq!(profiles[0].id, "Evidence");
+    assert_eq!(profiles[1].name, "Evidence (2)");
+}
+
 impl Controller {
+    async fn assignments(&self) -> Result<std::collections::BTreeMap<String, String>> {
+        Ok(self
+            .db
+            .pref("role_routes")
+            .await?
+            .map(|v| serde_json::from_str(&v))
+            .transpose()?
+            .unwrap_or_default())
+    }
+    pub async fn saved_provider(&self, route: &str) -> Result<Provider> {
+        let text = self
+            .db
+            .pref(&format!("provider:{route}"))
+            .await?
+            .context("Save this profile in Settings first")?;
+        let p: Provider = serde_json::from_str(&text)?;
+        p.validate()?;
+        ensure!(p.route() == route, "Provider profile mismatch");
+        Ok(p)
+    }
+    pub async fn builtin_provider(&self, role: &str) -> Result<Provider> {
+        match self.assignments().await?.get(role) {
+            Some(route) => self.saved_provider(route).await,
+            None => Ok(self.provider.clone()),
+        }
+    }
+    pub async fn assign_provider(&self, c: &Command) -> Result<()> {
+        let [role, route]: [String; 2] = serde_json::from_str(&c.arg)?;
+        ensure!(agents::ROLES.iter().any(|r| r.0 == role), "Unknown role");
+        let mut routes = self.assignments().await?;
+        if route.is_empty() {
+            routes.remove(&role);
+        } else {
+            let p = self.saved_provider(&route).await?;
+            ensure!(!p.model.is_empty(), "Select a model in Settings");
+            routes.insert(role, route);
+        }
+        self.db
+            .set("role_routes", &serde_json::to_string(&routes)?)
+            .await?;
+        self.db.log("Agent provider assignment updated").await?;
+        self.sync_profiles().await?;
+        update(&self.ui, |u| {
+            u.set_role(c.role.clone());
+            u.set_notice(
+                if c.vi {
+                    "Đã cập nhật mô hình cho tác nhân"
+                } else {
+                    "Agent model updated"
+                }
+                .into(),
+            );
+        });
+        Ok(())
+    }
     pub async fn resolve_profile(&self, p: &Profile) -> Result<Provider> {
         let o = &p.options;
         ensure!(
             o.description.len() <= 2048 && o.memory.len() <= 4096 && o.permissions == "Read-only",
             "Read-only profiles only"
         );
-        let mut base = if o.provider.is_empty() || o.provider == self.provider.kind {
+        let mut base = if o.provider.is_empty() {
             self.provider.clone()
         } else {
-            let text = self
-                .db
-                .pref(&format!("provider:{}", o.provider))
-                .await?
-                .context("Save this provider in Settings first")?;
-            serde_json::from_str::<Provider>(&text)?
+            self.saved_provider(&o.provider).await?
         };
         if !o.parameters.trim().is_empty() {
             let opts = o.parameters.split('/').map(str::trim).collect::<Vec<_>>();
@@ -67,13 +153,15 @@ impl Controller {
         Ok(base)
     }
     pub async fn profiles(&self) -> Result<Vec<Profile>> {
-        Ok(self
+        let mut profiles: Vec<Profile> = self
             .db
             .pref("profiles")
             .await?
             .map(|v| serde_json::from_str(&v))
             .transpose()?
-            .unwrap_or_default())
+            .unwrap_or_default();
+        separate_builtin_names(&mut profiles);
+        Ok(profiles)
     }
     pub async fn sync_profiles(&self) -> Result<()> {
         let mut names = agents::ROLES
@@ -82,13 +170,23 @@ impl Controller {
             .collect::<Vec<_>>();
         let profiles = self.profiles().await?;
         // Only publish saved routing decisions, never unsaved Settings fields or keys.
-        let mut meta = json!({"":{"model":self.provider.model,"provider":self.provider.kind,"budget":self.provider.token_budget}});
+        let routes = self.db.provider_routes().await?;
+        let builtin = names.clone();
+        let mut meta = json!({"":{"model":self.provider.model,"provider":self.provider.route(),"budget":self.provider.token_budget}});
+        for (role, route) in self.assignments().await? {
+            if builtin.contains(&role) {
+                meta[role] = match self.saved_provider(&route).await {
+                    Ok(p) => json!({"model":p.model,"provider":p.route(),"budget":p.token_budget}),
+                    Err(_) => json!({"provider":"Unavailable"}),
+                };
+            }
+        }
         for p in profiles {
             let mut route = json!({"avatar":p.options.avatar,"key":format!("p:{}",p.id),"orchestrator":p.role==0});
             match self.resolve_profile(&p).await {
                 Ok(provider) => {
                     route["model"] = json!(provider.model);
-                    route["provider"] = json!(provider.kind);
+                    route["provider"] = json!(provider.route());
                     route["budget"] = json!(provider.token_budget);
                 }
                 Err(_) => route["provider"] = json!("Unavailable"),
@@ -98,6 +196,8 @@ impl Controller {
         }
         update(&self.ui, move |u| {
             u.set_agent_meta(meta);
+            u.set_provider_routes(routes);
+            u.set_builtin_roles(builtin);
             u.set_roles(names);
             u.set_role("Orchestrator".into());
         });

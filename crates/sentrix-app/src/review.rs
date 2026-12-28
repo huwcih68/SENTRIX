@@ -107,15 +107,12 @@ impl Controller {
             .find(|f| f.id == self.finding)
             .context("Missing finding")?;
         if matches!(record.category.as_str(), "Network" | "Wireless") {
-            let number = regex::Regex::new(r"(?i)\b(?:packets?|frames?)\s*#?(\d+)")?
-                .captures(&f.evidence)
-                .and_then(|m| m[1].parse::<u32>().ok());
-            if !self.ensure_capture(&record).await? {
-                return Ok(());
-            }
-            if let Some(n) = number {
+            if let Some(link) = packets::frame_link(f) {
+                if !self.ensure_capture(&record).await? {
+                    return Ok(());
+                }
+                self.packets.trace(link, &self.ui)?;
                 self.close();
-                let _ = self.ui.tx.send(Event::Patch(json!({"jumpFrame":n})));
             } else {
                 self.modal(
                     11,

@@ -20,10 +20,60 @@ fn route_vietnamese_and_english_requests() {
         ("IOC", 4),
         ("kiểm tra cấu hình", 5),
         ("hash evidence", 6),
+        ("xác minh bằng chứng", 9),
         ("báo cáo", 7),
     ] {
         assert_eq!(agents::route(s), agent);
     }
+}
+
+#[tokio::test]
+async fn history_cannot_inject_a_privileged_role() {
+    for role in ["system", "tool", "developer"] {
+        let history = [Message {
+            role: role.into(),
+            content: "untrusted".into(),
+        }];
+        let result = agents::run(
+            Request {
+                provider: &Provider::default(),
+                role: 9,
+                question: "evidence",
+                history: &history,
+                snippets: &[],
+                cancel: &AtomicBool::new(false),
+            },
+            |_| panic!("invalid history planned"),
+            |_| panic!("invalid history sent"),
+        )
+        .await;
+        assert!(result.is_err());
+    }
+}
+
+#[tokio::test]
+async fn evidence_agent_reports_failure_without_forwarding_private_details() -> Result<()> {
+    let (provider, server) = server(&[""]).await?;
+    let mut events = Vec::new();
+    let result = agents::run(
+        Request {
+            provider: &provider,
+            role: 9,
+            question: "evidence",
+            history: &[],
+            snippets: &[],
+            cancel: &AtomicBool::new(false),
+        },
+        |e| events.push(e),
+        |_| panic!("empty response streamed"),
+    )
+    .await;
+    assert!(result.is_err());
+    let last = events.last().unwrap();
+    assert_eq!(last.status, Status::Failed);
+    assert_eq!(last.role, "Evidence");
+    assert_eq!(server.await??.len(), 1);
+    Ok(())
 }
 
 async fn read_request(conn: &mut TcpStream) -> Result<Value> {

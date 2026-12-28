@@ -250,6 +250,8 @@ impl Stats {
                     && c.packets == 20
                 {
                     self.finding(
+                        super::EvidenceField::WifiControl,
+                        Some(c.first),
                         "Possible Wi-Fi deauthentication flood",
                         "Medium",
                         format!("BSSID {} · 20 frames in Unix second {sec} · first #{} · threshold #{}",
@@ -280,6 +282,8 @@ impl Stats {
         let open = ap.security == "Open";
         if open && !self.radio.access.contains_key(&id) {
             self.finding(
+                super::EvidenceField::WifiPrivacy,
+                None,
                 "Open Wi-Fi advertised",
                 "Low",
                 format!(
@@ -294,6 +298,8 @@ impl Stats {
             if let Some(&(other, was_open, first)) = self.radio.ssids.get(&ap.name) {
                 if other != id && was_open != open && self.radio.warned.insert(id) {
                     self.finding(
+                        super::EvidenceField::WifiPrivacy,
+                        Some(first),
                         "Possible rogue AP / evil twin — verify inventory",
                         "Medium",
                         format!("Packets #{first} and #{} · BSSIDs {} and {} · same advertised SSID with different privacy settings",
