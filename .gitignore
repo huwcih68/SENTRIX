@@ -3,6 +3,10 @@
 /dist/
 /data/
 /docs/
+/PROGRESS.md
+/ROADMAP.md
+/NEXT_STEPS.md
+/SENTRIX-research-*.zip*
 *.sqlite*
 *.db*
 *.env
