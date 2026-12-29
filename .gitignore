@@ -9,7 +9,6 @@
 /scripts/
 /packaging/*
 !/packaging/notices/
-/README.md
 /CHANGELOG.md
 /PROGRESS.md
 /deny.toml
