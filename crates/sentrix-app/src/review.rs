@@ -54,16 +54,26 @@ impl Controller {
         }
         self.refresh_tasks(k).await
     }
-    async fn ensure_capture(&mut self, record: &Record) -> Result<bool> {
+    pub async fn ensure_capture(&mut self, record: &Record) -> Result<bool> {
         if self.packets.document() != Some(&record.id) {
-            let Some(file) = rfd::AsyncFileDialog::new()
-                .set_title("Select original capture · SHA-256 verification")
-                .pick_file()
-                .await
-            else {
-                return Ok(false);
+            let path = if let Some(path) = self
+                .db
+                .source_path(&record.id)
+                .await?
+                .map(PathBuf::from)
+                .filter(|p| p.is_file())
+            {
+                path
+            } else {
+                let Some(file) = rfd::AsyncFileDialog::new()
+                    .set_title("Select original capture · SHA-256 verification")
+                    .pick_file()
+                    .await
+                else {
+                    return Ok(false);
+                };
+                file.path().to_owned()
             };
-            let path = file.path().to_owned();
             let cancel = self.cancel.clone();
             let (source, _, capture) = tokio::task::spawn_blocking(move || {
                 packets::index(path, &cancel, &sentrix_analysis::RuleSet::default())

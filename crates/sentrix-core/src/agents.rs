@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 // Profiles persist these positions. Append new roles without renumbering existing ones.
-pub const ROLES: [(&str, &str); 10] = [
+pub const ROLES: [(&str, &str); 11] = [
     (
         "Orchestrator",
         "Identify the defensive objective and separate observations from questions.",
@@ -45,6 +45,10 @@ pub const ROLES: [(&str, &str); 10] = [
     (
         "Evidence",
         "Trace each claim to a supplied source ID, packet or line. Report missing links and distinguish source observations from rule matches, model interpretations and hypotheses. Only cite verification explicitly recorded by a reviewer.",
+    ),
+    (
+        "Network Exposure Analyst",
+        "Explain selected assets, traffic, services, encryption and baseline changes. Cite supplied record IDs, lines and packet numbers. Distinguish port hints, reports and protocol observations. Missing data is not closure. Recommend evidence-based defensive hardening only.",
     ),
 ];
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]

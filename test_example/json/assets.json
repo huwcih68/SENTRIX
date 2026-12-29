@@ -1,0 +1,42 @@
+[
+  {
+    "hostname": "node-0.test",
+    "ip": "10.42.0.1"
+  },
+  {
+    "hostname": "node-1.test",
+    "ip": "10.42.0.2"
+  },
+  {
+    "hostname": "node-2.test",
+    "ip": "10.42.0.3"
+  },
+  {
+    "hostname": "node-3.test",
+    "ip": "10.42.0.4"
+  },
+  {
+    "hostname": "node-4.test",
+    "ip": "10.42.0.5"
+  },
+  {
+    "hostname": "node-5.test",
+    "ip": "10.42.0.6"
+  },
+  {
+    "hostname": "node-6.test",
+    "ip": "10.42.0.7"
+  },
+  {
+    "hostname": "node-7.test",
+    "ip": "10.42.0.8"
+  },
+  {
+    "hostname": "node-8.test",
+    "ip": "10.42.0.9"
+  },
+  {
+    "hostname": "node-9.test",
+    "ip": "10.42.0.10"
+  }
+]

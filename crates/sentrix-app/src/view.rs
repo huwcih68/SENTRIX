@@ -95,6 +95,9 @@ impl Controller {
         query: &str,
         offset: usize,
     ) -> Result<()> {
+        if page == 15 {
+            return self.exposure_view(&Default::default(), false).await;
+        }
         let records = &self.records;
         if page == 13 {
             let mut budget = 48;

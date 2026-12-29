@@ -1,5 +1,7 @@
 # SENTRIX 0.2.0 · Qt Desktop
 
+**Bản mã nguồn đang phát triển** có [Network Exposure](docs/NETWORK_EXPOSURE.md), [Asset Inventory](docs/ASSET_INVENTORY.md) và [bộ mẫu ngoại tuyến](test_example/README.md). Chạy từ gốc dự án bằng `cargo run -p sentrix-app`, rồi chọn **Network Exposure → Open Example Dataset**. Các gói 0.2.0 bên dưới chưa chứa tính năng mới. Xem [kết quả kiểm thử](docs/TEST_RESULTS.md) và [benchmark](docs/BENCHMARK_RESULTS.md).
+
 Ứng dụng điều tra bảo mật cho dữ liệu do người dùng cung cấp. Rust chạy phân tích cục bộ, Qt Quick hiển thị bảng gói tin, cây giao thức, HEX, đồ thị, bằng chứng, tác vụ và hội thoại AI. Có thể hoàn thành luồng từ nhập đến báo cáo khi tắt AI.
 
 **Windows x64**   [ZIP di động](dist/SENTRIX-0.2.0-windows-x64.zip) · [Trình cài cho tài khoản hiện tại](dist/SENTRIX-0.2.0-windows-x64-setup.exe). Các gói thử nghiệm tạo tại chỗ, chưa ký Authenticode. Giải nén toàn bộ ZIP rồi chạy `sentrix-app.exe`. Giữ thư mục QML và DLL cạnh EXE. Đóng ứng dụng và sao lưu kho trước khi nâng cấp.

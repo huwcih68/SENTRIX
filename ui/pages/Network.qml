@@ -91,6 +91,15 @@ ColumnLayout {
             size: 11
         }
         IconButton {
+            glyph: "scan-line"
+            visible: !!desk.packet.src
+            tip: "Asset details"
+            onClicked: {
+                desk.go(15)
+                workspace.exposure.related(1,desk.packet.src)
+            }
+        }
+        IconButton {
             glyph: "list-checks"
             tip: "Bookmarks"
             active: desk.marked

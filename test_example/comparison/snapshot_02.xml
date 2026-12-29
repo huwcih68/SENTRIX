@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<nmaprun scanner="nmap" start="1767398400">
+<scaninfo protocol="tcp" services="443"/>
+<host starttime="1767398400" endtime="1767398400"><status state="up"/><address addr="10.42.0.1" addrtype="ipv4"/><hostnames><hostname name="edge.test"/></hostnames><ports><port protocol="tcp" portid="443"><state state="open"/><service name="http" product="Example" version="2.0" method="probed" tunnel="ssl"/></port></ports></host>
+<runstats><finished time="1767398400" exit="success"/><hosts up="1" down="0" total="1"/></runstats></nmaprun>

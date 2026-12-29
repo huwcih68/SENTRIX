@@ -14,6 +14,7 @@ struct Pending {
 }
 pub struct Controller {
     path: PathBuf,
+    pub staged: Vec<PathBuf>,
     config: Config,
     pub db: Store,
     pub packets: packets::Workspace,
@@ -72,6 +73,7 @@ impl Controller {
 
         let mut s = Self {
             path,
+            staged: vec![],
             config,
             db,
             packets: Default::default(),
@@ -119,6 +121,7 @@ impl Controller {
             self.db.review_recover().await?;
             self.visited.insert(self.config.active.clone());
         }
+        self.staged.clear();
         self.packets.clear(&self.ui);
         self.doc.clear();
         self.finding.clear();
@@ -165,6 +168,11 @@ impl Controller {
             u.set_panel(cfg.panel);
             u.set_bottom(cfg.bottom);
             u.set_workspace(space);
+            u.set_exposure(json!({}));
+            u.set_preview(json!([]));
+            u.set_progress(0.);
+            u.set_example(exposure::examples().is_some());
+            u.set_synthetic(cfg.spaces.iter().any(|v| v.id == cfg.active && v.synthetic));
             u.set_workspace_count(cfg.spaces.len() as i32);
             u.set_spaces(model(
                 cfg.spaces
@@ -510,7 +518,27 @@ impl Controller {
         ));
         self.render_chat().await
     }
+    pub fn config_name(&self) -> &str {
+        self.config
+            .spaces
+            .iter()
+            .find(|v| v.id == self.config.active)
+            .map_or("", |v| v.name.as_str())
+    }
+    pub fn is_synthetic(&self) -> bool {
+        self.config
+            .spaces
+            .iter()
+            .any(|v| v.id == self.config.active && v.synthetic)
+    }
     pub async fn import(&mut self, files: Vec<PathBuf>, vi: bool) -> Result<()> {
+        let synthetic = self.is_synthetic();
+        let session = id();
+        let known_samples = Arc::new(exposure::sample_hashes());
+        let mut seen: std::collections::HashSet<_> =
+            self.records.iter().map(|r| r.sha256.clone()).collect();
+        let mut duplicates = 0;
+        let mut reason = String::new();
         let mut good = 0;
         let mut bad = 0;
         let rules = Arc::new(ingest::load_rules(&self.db.rules().await?)?);
@@ -525,7 +553,19 @@ impl Controller {
                 let Some(path) = queue.next() else { break };
                 let stop = self.cancel.clone();
                 let rules = rules.clone();
-                workers.spawn_blocking(move || packets::index(path, &stop, &rules));
+                let hashes = known_samples.clone();
+                workers.spawn_blocking(move || {
+                    ensure!(
+                        synthetic == exposure::sample_path(&path),
+                        "Keep test_example files in TEST DATA only"
+                    );
+                    let indexed = packets::index_full(path, &stop, &rules)?;
+                    ensure!(
+                        synthetic || !hashes.contains(&indexed.record.sha256),
+                        "Synthetic sample · use TEST DATA"
+                    );
+                    Ok::<_, anyhow::Error>(indexed)
+                });
             }
             if workers.is_empty() {
                 if queue.len() == 0 || self.cancel.load(Ordering::Relaxed) {
@@ -534,19 +574,60 @@ impl Controller {
                 tokio::time::sleep(Duration::from_millis(100)).await;
                 continue;
             }
-            let idx = good + bad;
+            let idx = good + bad + duplicates;
             let result = workers.join_next().await.context("Worker")??;
             if self.cancel.load(Ordering::Relaxed) {
                 break;
             }
 
             update(&self.ui, move |u| {
+                u.set_progress((idx + 1) as f64 / count as f64);
                 u.set_activity(format!("{} / {}  ·  Analysis", idx + 1, count))
             });
 
             match result {
-                Ok((r, text, capture)) => {
-                    self.db.save(&r, &text, &self.cancel).await?;
+                Ok(packets::Indexed {
+                    record: r,
+                    text,
+                    capture,
+                    mut snapshot,
+                    path,
+                }) => {
+                    if let Some(s) = snapshot.as_mut() {
+                        s.session = session.clone();
+                    }
+                    if !seen.insert(r.sha256.clone()) {
+                        if let Some(s) = snapshot.as_ref()
+                            && let Some(previous) =
+                                self.records.iter().find(|v| v.sha256 == r.sha256)
+                            && self
+                                .db
+                                .attach_snapshot(
+                                    previous,
+                                    s,
+                                    capture.as_ref().map(|_| path.as_path()),
+                                )
+                                .await?
+                        {
+                            self.db
+                                .log("Indexed existing evidence · verified SHA-256")
+                                .await?;
+                            good += 1;
+                            continue;
+                        }
+                        duplicates += 1;
+                        self.db.log("Duplicate import · SHA-256").await?;
+                        continue;
+                    }
+                    self.db
+                        .save_indexed(
+                            &r,
+                            &text,
+                            &self.cancel,
+                            snapshot.as_ref(),
+                            capture.as_ref().map(|_| path.as_path()),
+                        )
+                        .await?;
                     if let Some(capture) = capture {
                         let links = Self::finding_links(&r);
                         update(&self.ui, |u| u.set_related(links));
@@ -554,7 +635,8 @@ impl Controller {
                     }
                     good += 1;
                 }
-                Err(_) => {
+                Err(e) => {
+                    reason = e.to_string().chars().take(120).collect();
                     bad += 1;
                     self.db
                         .log("Import failed · unsupported, cancelled, malformed or over limit")
@@ -570,9 +652,9 @@ impl Controller {
             self.notice(if vi { "Đã dừng" } else { "Cancelled" });
         } else if count > 0 {
             self.notice(if vi {
-                format!("Đã nhập {good} tệp · {bad} lỗi")
+                format!("Đã nhập {good} tệp · {bad} lỗi · {duplicates} trùng  {reason}")
             } else {
-                format!("{good} imported · {bad} errors")
+                format!("{good} imported · {bad} errors · {duplicates} duplicates  {reason}")
             });
         }
         Ok(())
@@ -602,6 +684,8 @@ impl Controller {
         }
         let arg = c.arg.as_str();
         match c.op.as_str() {
+            "exposure" | "exposure-export" | "trace-exposure" | "exposure-prefs" | "preview"
+            | "commit-preview" | "svg" => return self.exposure_command(c).await,
             "reopen-capture" => return self.reopen_capture().await,
             "trace-source" => return self.trace_source().await,
             "live-log" => {
@@ -670,9 +754,21 @@ impl Controller {
                 self.notice(if c.vi { "Đã lưu" } else { "Saved" });
                 return Ok(());
             }
-            "create" | "switch" => {
+            "create" | "switch" | "example" => {
                 let mut cfg = self.config.clone();
-                if c.op == "create" {
+                if c.op == "example" {
+                    ensure!(exposure::examples().is_some(), "Examples unavailable");
+                    if let Some(space) = cfg.spaces.iter().find(|v| v.synthetic) {
+                        cfg.active = space.id.clone()
+                    } else {
+                        cfg.active = id();
+                        cfg.spaces.push(Space {
+                            id: cfg.active.clone(),
+                            name: format!("TEST DATA · {}", &cfg.active[..8]),
+                            synthetic: true,
+                        })
+                    }
+                } else if c.op == "create" {
                     let name = valid_name(arg)?;
                     ensure!(
                         !cfg.spaces.iter().any(|s| s.name == name),
@@ -682,6 +778,7 @@ impl Controller {
                     cfg.spaces.push(Space {
                         id: id.clone(),
                         name,
+                        synthetic: false,
                     });
                     cfg.active = id;
                 } else {
@@ -698,6 +795,22 @@ impl Controller {
                     self.db = old;
                     self.activate().await?;
                     return Err(e);
+                }
+                if c.op == "example" {
+                    let base = exposure::examples().context("Example dataset missing")?;
+                    let samples = [
+                        "pcap/normal_traffic.pcap",
+                        "pcapng/multiple_interfaces.pcapng",
+                        "rustscan/multiple_hosts.xml",
+                        "nmap/services.xml",
+                        "comparison/baseline.xml",
+                        "comparison/snapshot_01.xml",
+                        "comparison/snapshot_02.xml",
+                        "comparison/snapshot_03.xml",
+                    ];
+                    self.import(samples.iter().map(|f| base.join(f)).collect(), c.vi)
+                        .await?;
+                    let _ = self.ui.tx.send(Event::Patch(json!({"showExposure":true})));
                 }
                 return Ok(());
             }
@@ -748,6 +861,7 @@ impl Controller {
             "remove" => {
                 self.db.remove(&self.doc).await?;
                 if self.packets.document() == Some(&self.doc) {
+                    self.staged.clear();
                     self.packets.clear(&self.ui);
                 }
                 self.records = self.db.records().await?;

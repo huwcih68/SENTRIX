@@ -1,0 +1,146 @@
+[
+  {
+    "wall_s": 11.634056900002179,
+    "cpu_seconds": 10.671875,
+    "one_core_pct": 91.7296098147672,
+    "peak_mib": 227.37890625,
+    "measurements": {
+      "small": {
+        "packets": 1000.0,
+        "parse_ms": 10.107,
+        "pps": 98939.0,
+        "MiB_s": 7.87,
+        "write_ms": 7.403,
+        "total_ms": 17.511,
+        "filter_us": 0.35,
+        "sort_us": 37.9
+      },
+      "medium": {
+        "packets": 10000.0,
+        "parse_ms": 95.3,
+        "pps": 104932.0,
+        "MiB_s": 8.35,
+        "write_ms": 16.508,
+        "total_ms": 111.809,
+        "filter_us": 5.37,
+        "sort_us": 82.3
+      },
+      "large": {
+        "packets": 100000.0,
+        "parse_ms": 883.75,
+        "pps": 113154.0,
+        "MiB_s": 9.0,
+        "write_ms": 105.375,
+        "total_ms": 989.125,
+        "filter_us": 64.55,
+        "sort_us": 810.1
+      },
+      "stress": {
+        "packets": 1000000.0,
+        "parse_ms": 8515.021,
+        "pps": 117440.0,
+        "MiB_s": 9.34,
+        "write_ms": 1020.744,
+        "total_ms": 9535.765,
+        "filter_us": 3383.45,
+        "sort_us": 19687.9
+      }
+    }
+  },
+  {
+    "wall_s": 11.134685400000308,
+    "cpu_seconds": 9.5625,
+    "one_core_pct": 85.88028899316487,
+    "peak_mib": 227.765625,
+    "measurements": {
+      "small": {
+        "packets": 1000.0,
+        "parse_ms": 9.103,
+        "pps": 109856.0,
+        "MiB_s": 8.74,
+        "write_ms": 7.609,
+        "total_ms": 16.713,
+        "filter_us": 0.41,
+        "sort_us": 37.4
+      },
+      "medium": {
+        "packets": 10000.0,
+        "parse_ms": 77.104,
+        "pps": 129695.0,
+        "MiB_s": 10.31,
+        "write_ms": 15.908,
+        "total_ms": 93.013,
+        "filter_us": 6.53,
+        "sort_us": 104.4
+      },
+      "large": {
+        "packets": 100000.0,
+        "parse_ms": 898.142,
+        "pps": 111341.0,
+        "MiB_s": 8.85,
+        "write_ms": 110.412,
+        "total_ms": 1008.555,
+        "filter_us": 68.65,
+        "sort_us": 709.4
+      },
+      "stress": {
+        "packets": 1000000.0,
+        "parse_ms": 8172.255,
+        "pps": 122365.0,
+        "MiB_s": 9.73,
+        "write_ms": 878.702,
+        "total_ms": 9050.958,
+        "filter_us": 3283.19,
+        "sort_us": 19045.2
+      }
+    }
+  },
+  {
+    "wall_s": 11.139925399998901,
+    "cpu_seconds": 10.421875,
+    "one_core_pct": 93.55426204201537,
+    "peak_mib": 227.51953125,
+    "measurements": {
+      "small": {
+        "packets": 1000.0,
+        "parse_ms": 11.355,
+        "pps": 88065.0,
+        "MiB_s": 7.01,
+        "write_ms": 5.96,
+        "total_ms": 17.316,
+        "filter_us": 0.38,
+        "sort_us": 39.0
+      },
+      "medium": {
+        "packets": 10000.0,
+        "parse_ms": 83.432,
+        "pps": 119858.0,
+        "MiB_s": 9.53,
+        "write_ms": 13.892,
+        "total_ms": 97.325,
+        "filter_us": 5.78,
+        "sort_us": 91.1
+      },
+      "large": {
+        "packets": 100000.0,
+        "parse_ms": 761.519,
+        "pps": 131316.0,
+        "MiB_s": 10.44,
+        "write_ms": 84.505,
+        "total_ms": 846.025,
+        "filter_us": 74.76,
+        "sort_us": 850.3
+      },
+      "stress": {
+        "packets": 1000000.0,
+        "parse_ms": 8291.483,
+        "pps": 120606.0,
+        "MiB_s": 9.59,
+        "write_ms": 953.708,
+        "total_ms": 9245.191,
+        "filter_us": 3180.18,
+        "sort_us": 18020.0
+      }
+    }
+  }
+]

@@ -1,0 +1,113 @@
+{
+  "rust": {
+    "pass": 73,
+    "fail": 0,
+    "ignored": 3
+  },
+  "gui": {
+    "dark": {
+      "assertions": [
+        "1 isolated TEST DATA 8",
+        "1 grabWindow 0",
+        "2 100 directional flows",
+        "3 TLS packet, layers and HEX",
+        "3 grabWindow 1",
+        "4 packet filter and protocol statistics",
+        "4 grabWindow 2",
+        "5 PCAPNG",
+        "6 DNS capture switch",
+        "6 grabWindow 3",
+        "7 asset inventory",
+        "7 grabWindow 4",
+        "8 RustScan ports",
+        "8 grabWindow 5",
+        "9 graph nodes and edges",
+        "9 grabWindow 6",
+        "10 Nmap services",
+        "10 grabWindow 7",
+        "11 evidence opened",
+        "11 grabWindow 8",
+        "12 version diff",
+        "12 grabWindow 9",
+        "13 report export",
+        "14 insufficient data",
+        "14 grabWindow 10",
+        "15 findings",
+        "15 grabWindow 11",
+        "16 grabWindow 12",
+        "17 7 invalid files rejected",
+        "17 grabWindow 13",
+        "20 preview file and batch duplicates",
+        "21 commit validated CSV only",
+        "22 per-asset service policy",
+        "23 offline AI context, no transmission",
+        "23 grabWindow 15",
+        "24 two sessions and UTC date",
+        "25 comparison across batches",
+        "25 grabWindow 16"
+      ],
+      "graph_first_frame_ms": 177,
+      "frames": 80,
+      "median_ms": 16.0103,
+      "p95_ms": 16.535600000000002
+    },
+    "light": {
+      "assertions": [
+        "1 isolated TEST DATA 8",
+        "1 grabWindow 0",
+        "2 100 directional flows",
+        "3 TLS packet, layers and HEX",
+        "3 grabWindow 1",
+        "4 packet filter and protocol statistics",
+        "4 grabWindow 2",
+        "5 PCAPNG",
+        "6 DNS capture switch",
+        "6 grabWindow 3",
+        "7 asset inventory",
+        "7 grabWindow 4",
+        "8 RustScan ports",
+        "8 grabWindow 5",
+        "9 graph nodes and edges",
+        "9 grabWindow 6",
+        "10 Nmap services",
+        "10 grabWindow 7",
+        "11 evidence opened",
+        "11 grabWindow 8",
+        "12 version diff",
+        "12 grabWindow 9",
+        "13 report export",
+        "14 insufficient data",
+        "14 grabWindow 10",
+        "15 findings",
+        "15 grabWindow 11",
+        "16 grabWindow 12",
+        "17 7 invalid files rejected",
+        "17 grabWindow 13",
+        "20 preview file and batch duplicates",
+        "21 commit validated CSV only",
+        "22 per-asset service policy",
+        "23 offline AI context, no transmission",
+        "23 grabWindow 15",
+        "24 two sessions and UTC date",
+        "25 comparison across batches",
+        "25 grabWindow 16"
+      ],
+      "graph_first_frame_ms": 209,
+      "frames": 81,
+      "median_ms": 16.0222,
+      "p95_ms": 16.5734
+    },
+    "dark-restart": {
+      "assertions": [
+        "19 restart persistence",
+        "19 grabWindow 14"
+      ]
+    },
+    "light-restart": {
+      "assertions": [
+        "19 restart persistence",
+        "19 grabWindow 14"
+      ]
+    }
+  }
+}

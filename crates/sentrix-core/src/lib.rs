@@ -2,6 +2,7 @@
 pub mod agents;
 mod backup;
 pub mod db;
+pub mod exposure;
 pub mod ingest;
 pub mod review;
 mod semantic;

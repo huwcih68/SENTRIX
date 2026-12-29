@@ -1,0 +1,2 @@
+{"timestamp":"2026-01-01T00:00:00Z","event_type":"alert","src_ip":"10.42.0.1","dest_ip":"10.42.0.2","dest_port":443,"src_port":40000,"proto":"TCP","app_proto":"tls","alert":{"signature":"Synthetic policy review","severity":3}}
+{"event_type":"dns","src_ip":"10.42.0.1","dest_ip":"10.42.0.2","dest_port":53,"proto":"UDP","app_proto":"dns"}

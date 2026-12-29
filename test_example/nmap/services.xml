@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<nmaprun scanner="nmap" start="1767225660">
+<scaninfo protocol="tcp" services="443"/>
+<host starttime="1767225660" endtime="1767225660"><status state="up"/><address addr="10.42.0.1" addrtype="ipv4"/><hostnames><hostname name="node-0.test"/></hostnames><ports><port protocol="tcp" portid="443"><state state="open"/><service name="http" product="Example" version="1.0" method="probed" tunnel="ssl"/></port></ports></host>
+<host starttime="1767225660" endtime="1767225660"><status state="up"/><address addr="10.42.0.2" addrtype="ipv4"/><hostnames><hostname name="node-1.test"/></hostnames><ports><port protocol="tcp" portid="443"><state state="open"/><service name="http" product="Example" version="1.0" method="probed" tunnel="ssl"/></port></ports></host>
+<runstats><finished time="1767225660" exit="success"/><hosts up="2" down="0" total="2"/></runstats></nmaprun>

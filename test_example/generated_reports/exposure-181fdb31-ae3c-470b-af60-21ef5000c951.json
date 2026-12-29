@@ -1,0 +1,230 @@
+{
+  "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+  "rows": [
+    {
+      "After": "Seen",
+      "Before": "Seen",
+      "Change": "Unchanged",
+      "Endpoint": "",
+      "Field": "Asset",
+      "IP": "10.42.0.1",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "node-0.test",
+      "Before": "node-0.test",
+      "Change": "Unchanged",
+      "Endpoint": "",
+      "Field": "Hostname",
+      "IP": "10.42.0.1",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "Open",
+      "Before": "Open",
+      "Change": "Unchanged",
+      "Endpoint": "TCP/443",
+      "Field": "State",
+      "IP": "10.42.0.1",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "http",
+      "Before": "http",
+      "Change": "Unchanged",
+      "Endpoint": "TCP/443",
+      "Field": "Service",
+      "IP": "10.42.0.1",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "2.0",
+      "Before": "1.0",
+      "Change": "Modified",
+      "Endpoint": "TCP/443",
+      "Field": "Version",
+      "IP": "10.42.0.1",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "ssl",
+      "Before": "ssl",
+      "Change": "Unchanged",
+      "Endpoint": "TCP/443",
+      "Field": "Encryption",
+      "IP": "10.42.0.1",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "Seen",
+      "Before": "Seen",
+      "Change": "Unchanged",
+      "Endpoint": "",
+      "Field": "Asset",
+      "IP": "10.42.0.2",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "node-1.test",
+      "Before": "node-1.test",
+      "Change": "Unchanged",
+      "Endpoint": "",
+      "Field": "Hostname",
+      "IP": "10.42.0.2",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "Open",
+      "Before": "Open",
+      "Change": "Unchanged",
+      "Endpoint": "TCP/443",
+      "Field": "State",
+      "IP": "10.42.0.2",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "http",
+      "Before": "http",
+      "Change": "Unchanged",
+      "Endpoint": "TCP/443",
+      "Field": "Service",
+      "IP": "10.42.0.2",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "1.0",
+      "Before": "1.0",
+      "Change": "Unchanged",
+      "Endpoint": "TCP/443",
+      "Field": "Version",
+      "IP": "10.42.0.2",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "ssl",
+      "Before": "ssl",
+      "Change": "Unchanged",
+      "Endpoint": "TCP/443",
+      "Field": "Encryption",
+      "IP": "10.42.0.2",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "Seen",
+      "Before": "",
+      "Change": "Added",
+      "Endpoint": "",
+      "Field": "Asset",
+      "IP": "10.42.0.3",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "node-2.test",
+      "Before": "",
+      "Change": "Added",
+      "Endpoint": "",
+      "Field": "Hostname",
+      "IP": "10.42.0.3",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "Open",
+      "Before": "",
+      "Change": "Added",
+      "Endpoint": "TCP/443",
+      "Field": "State",
+      "IP": "10.42.0.3",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "http",
+      "Before": "",
+      "Change": "Added",
+      "Endpoint": "TCP/443",
+      "Field": "Service",
+      "IP": "10.42.0.3",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "1.0",
+      "Before": "",
+      "Change": "Added",
+      "Endpoint": "TCP/443",
+      "Field": "Version",
+      "IP": "10.42.0.3",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    },
+    {
+      "After": "ssl",
+      "Before": "",
+      "Change": "Added",
+      "Endpoint": "TCP/443",
+      "Field": "Encryption",
+      "IP": "10.42.0.3",
+      "baseline": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31"
+    }
+  ],
+  "snapshot": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31",
+  "sources": [
+    {
+      "date": "2026-12-28T19:50:16.3201977Z",
+      "id": "df66bd51-cee1-4bdc-a72e-70e5c14760c4",
+      "name": "snapshot_03.xml"
+    },
+    {
+      "date": "2026-12-28T19:50:16.3092892Z",
+      "id": "698a21a2-bc2f-41e7-9ec4-e59327d5eb31",
+      "name": "snapshot_01.xml"
+    },
+    {
+      "date": "2026-12-28T19:50:16.3087226Z",
+      "id": "f504e055-aca6-4e90-8ebf-b30ff7e6b726",
+      "name": "snapshot_02.xml"
+    },
+    {
+      "date": "2026-12-28T19:50:16.2958284Z",
+      "id": "2163bb37-d6e9-4208-a129-ea8cc0b448e0",
+      "name": "baseline.xml"
+    },
+    {
+      "date": "2026-12-28T19:50:16.2938368Z",
+      "id": "124f8920-0b9d-4638-9c60-2f8799e225d0",
+      "name": "services.xml"
+    },
+    {
+      "date": "2026-12-28T19:50:16.2839999Z",
+      "id": "928aab93-f44f-46c2-be91-612425412f9d",
+      "name": "multiple_hosts.xml"
+    },
+    {
+      "date": "2026-12-28T19:50:16.2686833Z",
+      "id": "da8e4130-3734-4c37-a582-25cae06be967",
+      "name": "multiple_interfaces.pcapng"
+    },
+    {
+      "date": "2026-12-28T19:50:16.2656894Z",
+      "id": "c9730e7c-ace6-4955-8540-ad2a7f01c57a",
+      "name": "normal_traffic.pcap"
+    }
+  ],
+  "synthetic": true,
+  "workspace": "TEST DATA · a769d855"
+}

@@ -44,6 +44,10 @@ pub struct FrameLink {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceField {
+    SourcePort,
+    DestinationPort,
+    TlsType,
+    DnsId,
     HttpStart,
     HttpAuthorization,
     ArpSender,
@@ -56,6 +60,10 @@ pub enum EvidenceField {
 impl EvidenceField {
     pub fn name(self) -> Option<&'static str> {
         match self {
+            Self::SourcePort => Some("Source port"),
+            Self::DestinationPort => Some("Destination port"),
+            Self::TlsType => Some("Record type"),
+            Self::DnsId => Some("Transaction ID"),
             Self::HttpStart => Some("Start line"),
             Self::HttpAuthorization => Some("Authorization"),
             Self::ArpSender => Some("Sender hardware"),

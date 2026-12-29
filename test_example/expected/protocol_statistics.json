@@ -1,0 +1,83 @@
+{
+  "pcap/arp_traffic.pcap": {
+    "ARP": 16
+  },
+  "pcap/dns_queries.pcap": {
+    "DNS": 40
+  },
+  "pcap/http_traffic.pcap": {
+    "HTTP": 28,
+    "TCP": 12
+  },
+  "pcap/icmp_traffic.pcap": {
+    "ICMP": 16
+  },
+  "pcap/ipv6_traffic.pcap": {
+    "UDP": 16
+  },
+  "pcap/mixed_protocols.pcap": {
+    "DNS": 200,
+    "HTTP": 140,
+    "TCP": 320,
+    "TLS": 140,
+    "UDP": 200
+  },
+  "pcap/normal_traffic.pcap": {
+    "DNS": 200,
+    "HTTP": 140,
+    "TCP": 320,
+    "TLS": 140,
+    "UDP": 200
+  },
+  "pcap/tcp_traffic.pcap": {
+    "TCP": 40
+  },
+  "pcap/tls_traffic.pcap": {
+    "TCP": 12,
+    "TLS": 28
+  },
+  "pcap/udp_traffic.pcap": {
+    "UDP": 40
+  },
+  "pcapng/ipv4_ipv6.pcapng": {
+    "ICMP": 8,
+    "UDP": 8
+  },
+  "pcapng/mixed_protocols.pcapng": {
+    "DNS": 200,
+    "HTTP": 140,
+    "TCP": 320,
+    "TLS": 140,
+    "UDP": 200
+  },
+  "pcapng/multiple_interfaces.pcapng": {
+    "DNS": 200,
+    "HTTP": 140,
+    "TCP": 320,
+    "TLS": 140,
+    "UDP": 200
+  },
+  "pcapng/network_session.pcapng": {
+    "HTTP": 28,
+    "TCP": 12
+  },
+  "pcapng/normal_traffic.pcapng": {
+    "DNS": 200,
+    "HTTP": 140,
+    "TCP": 320,
+    "TLS": 140,
+    "UDP": 200
+  },
+  "wireless/channel_activity.pcapng": {
+    "802.11": 16
+  },
+  "wireless/radiotap_sample.pcap": {
+    "802.11": 16
+  },
+  "wireless/wifi_beacon.pcap": {
+    "802.11": 16
+  },
+  "wireless/wifi_metadata.pcapng": {
+    "802.11": 16
+  }
+}

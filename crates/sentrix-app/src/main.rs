@@ -6,6 +6,7 @@ use sentrix_llm::{Message, Provider};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 mod bridge;
+mod exposure;
 mod filter;
 mod packets;
 mod review;
@@ -31,6 +32,8 @@ use controller::Controller;
 struct Space {
     id: String,
     name: String,
+    #[serde(default)]
+    synthetic: bool,
 }
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(default)]
@@ -51,6 +54,7 @@ impl Default for Config {
             spaces: vec![Space {
                 id: active.clone(),
                 name: "Personal".into(),
+                synthetic: false,
             }],
             active,
             vi: true,
@@ -163,6 +167,7 @@ macro_rules! setters {
     };
 }
 setters! {
+    set_exposure:Value, set_example:bool,set_synthetic:bool,set_preview:Value,set_progress:f64,
     set_activity:String,
     set_base_role:String,
     set_chat_title:String,
@@ -398,6 +403,11 @@ fn main() -> Result<()> {
             let long = matches!(
                 c.op.as_str(),
                 "import"
+                    | "preview"
+                    | "commit-preview"
+                    | "example"
+                    | "trace-exposure"
+                    | "exposure-export"
                     | "drop"
                     | "embed"
                     | "models"
@@ -416,8 +426,12 @@ fn main() -> Result<()> {
             if long {
                 state.cancel.store(false, Ordering::Relaxed);
                 state.pause.store(false, Ordering::Relaxed);
-                let batch = c.op == "import";
+                let batch = matches!(
+                    c.op.as_str(),
+                    "import" | "commit-preview" | "drop" | "example"
+                );
                 update(&app, move |u| {
+                    u.set_progress(0.);
                     u.set_batch(batch);
                     u.set_paused(false);
                 });

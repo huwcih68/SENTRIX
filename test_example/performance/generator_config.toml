@@ -1,0 +1,10 @@
+preset = "medium"
+seed = 42
+hosts = 100
+packets = 10000
+flows = 1000
+start = 1767225600
+end = 1767229200
+protocols = "DNS,HTTP,TLS,UDP,TCP"
+format = "all"
+output = "custom"

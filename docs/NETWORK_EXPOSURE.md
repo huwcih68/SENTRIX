@@ -1,0 +1,22 @@
+# Network Exposure
+
+Từ gốc SENTRIX, nạp `scripts/env.ps1`, chạy `cargo run -p sentrix-app`, chọn **Network Exposure**. Dùng **Import Data**, nút thư mục hoặc thả tệp vào trang, kiểm tra preview rồi xác nhận. Giới hạn 500 mục, duyệt một cấp thư mục. Chọn **Open Example Dataset** để tạo hoặc quay lại kho TEST DATA. Cờ synthetic lưu trong cấu hình. Nút mở ví dụ chỉ xuất hiện khi tìm thấy manifest và capture mẫu trong thư mục làm việc.
+
+## Dòng dữ liệu
+
+1. Controller chạy worker Tokio và kiểm tra hủy. Nội dung được kiểm tra ở preview và đọc lại khi nhập. Tiến độ tính theo tệp. Ingest chọn PCAP/PCAPNG từ magic, sau đó nhận diện XML, JSON/JSONL, bảng, danh sách IP hay log. Các bộ phân tích tài liệu, luật và log cũ vẫn chạy.
+2. `sentrix-core/src/exposure` lưu quan sát theo tệp, cổng theo giao thức, luồng theo bộ địa chỉ và cổng có hướng. `sentrix-network` cung cấp header. TLS chỉ xác nhận hình dạng bản ghi, chưa chứng minh bắt tay thành công hay phiên bản thương lượng. HTTP dựa vào start line. Không ghi payload vào snapshot.
+3. Migration 0006 tạo bảng riêng có khóa ngoại xóa theo bằng chứng và SHA-256 duy nhất. Transaction gồm record, snapshot, chỉ mục tìm kiếm và audit. Chọn lại tệp cũ có cùng hash để bổ sung chỉ mục thiếu mà giữ nguyên ID. Không tự mở lại toàn bộ tệp cũ. Đường dẫn capture được lưu cục bộ để truy vết. Bảo vệ thư mục dữ liệu như bằng chứng nhạy cảm.
+4. Xem [Asset Inventory](ASSET_INVENTORY.md). Chọn nguồn để giới hạn quan sát. Các tab Overview, Assets, Ports, Services, Network Graph, Traffic Correlation, Historical Comparison, Findings, Evidence, Reports và Import History dùng dữ liệu đã lưu.
+5. Nhấp đúp dòng có số gói hoặc dùng nút # ở Inspector. Khi chuyển capture, ứng dụng đọc lại và kiểm tra digest. Nếu đường dẫn không còn, chọn tệp gốc lúc được hỏi. Viewer xác nhận từng frame, chọn layer và byte của Record type, Transaction ID, Start line hoặc cổng. Nút Asset details quay về IP nguồn. Không gắn số gói trong log độc lập vào capture bất kỳ.
+6. Đồ thị tái sử dụng Graph.qml, hỗ trợ pan, zoom, kéo, Ctrl chọn nhiều, lọc lân cận, thu gọn finding theo evidence, tìm, fit, minimap khi cần, PNG và SVG. Tối đa 48 node. Lọc IP hoặc chọn nguồn để thu hẹp. Chỉ tạo node mạng khi có segment.
+7. Chọn hai snapshot, hai ngày nhập UTC hoặc hai lô nhập trong Historical Comparison. Baseline ghim một tệp A theo workspace. Bảng Before/After và cột Change dùng Added, Modified, Unchanged, Insufficient Data. Removed chỉ áp dụng cho phơi bày có báo cáo Open chuyển thành Closed rõ ràng. Mất dòng không có nghĩa thiết bị biến mất. Nhóm có trạng thái mâu thuẫn trả Unknown, nhóm khác định dạng hoặc phạm vi đánh dấu thiếu dữ liệu cho các phép so sánh tổng hợp. Nguồn có thể trùng khoảng quan sát, tổng gói trong nhóm là tổng theo tệp.
+8. Export Report ghi JSON của toàn bộ kết quả lọc và ID nguồn. Báo cáo tài liệu hiện hành vẫn dùng trang Reports của SENTRIX. Menu chuột phải chuyển các dòng đã chọn thành bản nháp cho Network Exposure Analyst. Người dùng xem và gửi qua hội thoại sẵn có. Cloud phải qua màn hình duyệt, RAG mặc định tắt khi chuyển ngữ cảnh. Không có shell, quét chủ động hay thực thi chỉ thị trong báo cáo.
+
+## Giới hạn
+
+- XML xử lý tập con host/address/hostnames/ports/state/service/osmatch/scaninfo/runstats. DTD ngoài và entity tự định nghĩa bị từ chối. XML của nguồn khác có thể được nhận như tài liệu thông thường.
+- Bảng dùng tên cột chữ thường như các fixture. JSON hỗ trợ object, mảng, assets, JSON Lines và các trường tương thích EVE. Zeek hỗ trợ bảng conn với #fields và dấu tab. Syslog chủ yếu trích IPv4 và cặp SRC/DST. Chưa có parser đầy đủ cho mọi biến thể log, NAT hoặc ghép TCP.
+- Tệp văn bản tối đa 32 MiB trước giải mã, nội dung trích xuất tối đa 16 MiB, dòng 128 KiB. Capture tối đa 4 GiB, 2 triệu gói, snapshot giới hạn 50.000 IP và 100.000 luồng. Cơ chế tổng hợp cũ có giới hạn riêng. Khi chạm giới hạn, độ bao phủ có thể chỉ một phần.
+- Mỗi truy vấn hiển thị 200 dòng và lấy tối đa 1.000 record gần nhất theo giới hạn ứng dụng. Lọc và sắp xếp vẫn duyệt snapshot JSON trong worker. RAM tăng theo phạm vi chọn. Không có kho lưu bất biến của toàn bộ capture. Import History liệt kê bản nhập đã lưu, lần lỗi hoặc trùng có thông báo và nhật ký riêng.
+- Nhận biết mẫu theo đường dẫn test_example và SHA-256 của manifest khi có. Dữ liệu đã sửa hoặc sao chép tới môi trường không còn manifest không thể tự nhận diện chắc chắn. Không đặt bằng chứng thật vào thư mục mẫu.

@@ -166,6 +166,6 @@ GlassSurface {
             onClicked: desk.go(12)
         }
     }
-    readonly property var order: [-1, 0, 14, 1, 2, -2, 3, 13, 4, 5, 6, 7, -3, 8, 9, 10, 11]
-    readonly property int itemHeight: Math.min(42, Math.max(30, Math.floor((nav.height - (small ? 36 : 84) - 32) / 14)))
+    readonly property var order: [-1, 0, 14, 1, 2, -2, 3, 15, 13, 4, 5, 6, 7, -3, 8, 9, 10, 11]
+    readonly property int itemHeight: Math.min(42, Math.max(30, Math.floor((nav.height - (small ? 36 : 84) - 32) / 15)))
 }

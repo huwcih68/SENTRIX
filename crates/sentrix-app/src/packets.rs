@@ -58,30 +58,52 @@ pub struct Capture {
     pub id: String,
     frames: Vec<Frame>,
 }
+pub struct Indexed {
+    pub record: Record,
+    pub text: String,
+    pub capture: Option<Capture>,
+    pub snapshot: Option<sentrix_core::exposure::Snapshot>,
+    pub path: PathBuf,
+}
 pub fn index(
     path: PathBuf,
     stop: &AtomicBool,
     rules: &sentrix_analysis::RuleSet,
 ) -> Result<(Record, String, Option<Capture>)> {
+    let v = index_full(path, stop, rules)?;
+    Ok((v.record, v.text, v.capture))
+}
+pub fn index_full(
+    path: PathBuf,
+    stop: &AtomicBool,
+    rules: &sentrix_analysis::RuleSet,
+) -> Result<Indexed> {
     let mut frames = vec![];
-    let (r, text) = ingest::inspect_with_frames(&path, stop, rules, |pos, link, ts, len, b| {
-        frames.push(Frame {
-            no: frames.len() as u32 + 1,
-            h: decode(link, b, None),
-            pos,
-            link,
-            ts,
-            len,
-            cap: b.len() as u32,
-            digest: Sha256::digest(b).into(),
-        });
-    })?;
+    let (r, text, snapshot) =
+        ingest::inspect_decoded(&path, stop, rules, |pos, link, ts, len, b, h| {
+            frames.push(Frame {
+                no: frames.len() as u32 + 1,
+                h,
+                pos,
+                link,
+                ts,
+                len,
+                cap: b.len() as u32,
+                digest: Sha256::digest(b).into(),
+            });
+        })?;
     let capture = matches!(r.category.as_str(), "Network" | "Wireless").then(|| Capture {
-        path,
+        path: path.clone(),
         id: r.id.clone(),
         frames,
     });
-    Ok((r, text, capture))
+    Ok(Indexed {
+        record: r,
+        text,
+        capture,
+        snapshot,
+        path,
+    })
 }
 #[derive(Default, Clone)]
 pub struct Table {

@@ -61,6 +61,10 @@ impl Store {
         crate::backup::migrate(&pool, dir, workspace).await?;
         Ok(Self(pool))
     }
+    /// Wait for all SQLite connections to release Windows file handles.
+    pub async fn close(self) {
+        self.0.close().await;
+    }
     pub async fn pref(&self, k: &str) -> Result<Option<String>> {
         Ok(sqlx::query_scalar("SELECT v FROM preferences WHERE k=?")
             .bind(k)
@@ -115,6 +119,45 @@ impl Store {
         .await?)
     }
     pub async fn save(&self, r: &Record, text: &str, cancel: &AtomicBool) -> Result<()> {
+        self.save_indexed(r, text, cancel, None, None).await
+    }
+    /// Backfill an older record only after the selected file was hashed again.
+    pub async fn attach_snapshot(
+        &self,
+        r: &Record,
+        s: &crate::exposure::Snapshot,
+        path: Option<&Path>,
+    ) -> Result<bool> {
+        let result=sqlx::query("INSERT INTO exposure_snapshots(record_id,sha256,source_path,observations) SELECT id,?,?,? FROM records WHERE id=? AND json_extract(payload,'$.sha256')=? ON CONFLICT DO NOTHING")
+            .bind(&r.sha256).bind(path.and_then(Path::to_str)).bind(serde_json::to_string(s)?).bind(&r.id).bind(&r.sha256).execute(&self.0).await?;
+        Ok(result.rows_affected() == 1)
+    }
+    pub async fn snapshot_groups(&self) -> Result<Vec<(String, String, String)>> {
+        Ok(sqlx::query_as("SELECT record_id,COALESCE(json_extract(observations,'$.session'),''),substr(records.created,1,10) FROM exposure_snapshots JOIN records ON records.id=record_id ORDER BY records.created DESC LIMIT 1000").fetch_all(&self.0).await?)
+    }
+    pub async fn snapshot_ids(&self) -> Result<Vec<String>> {
+        Ok(sqlx::query_scalar("SELECT record_id FROM exposure_snapshots JOIN records ON record_id=records.id ORDER BY records.created DESC LIMIT 1000").fetch_all(&self.0).await?)
+    }
+    pub async fn source_path(&self, id: &str) -> Result<Option<String>> {
+        Ok(sqlx::query_scalar("SELECT source_path FROM exposure_snapshots WHERE record_id=? AND source_path IS NOT NULL").bind(id).fetch_optional(&self.0).await?)
+    }
+    pub async fn snapshot(&self, id: &str) -> Result<Option<crate::exposure::Snapshot>> {
+        let raw: Option<String> =
+            sqlx::query_scalar("SELECT observations FROM exposure_snapshots WHERE record_id=?")
+                .bind(id)
+                .fetch_optional(&self.0)
+                .await?;
+        Ok(raw.map(|s| serde_json::from_str(&s)).transpose()?)
+    }
+    pub async fn save_indexed(
+        &self,
+        r: &Record,
+        text: &str,
+        cancel: &AtomicBool,
+        snapshot: Option<&crate::exposure::Snapshot>,
+        path: Option<&Path>,
+    ) -> Result<()> {
+        let encoded = snapshot.map(serde_json::to_string).transpose()?;
         let mut tx = self.0.begin().await?;
         sqlx::query("INSERT INTO records VALUES(?,?,?)")
             .bind(&r.id)
@@ -122,6 +165,9 @@ impl Store {
             .bind(&r.created)
             .execute(&mut *tx)
             .await?;
+        if let Some(encoded) = encoded {
+            sqlx::query("INSERT INTO exposure_snapshots(record_id,sha256,source_path,observations) VALUES(?,?,?,?)").bind(&r.id).bind(&r.sha256).bind(path.and_then(Path::to_str)).bind(encoded).execute(&mut *tx).await?;
+        }
         let mut chars = text.chars();
         for seq in 1..=8192 {
             ensure!(!cancel.load(Ordering::Relaxed), InputError::Cancelled);
@@ -153,6 +199,7 @@ impl Store {
             ))
             .execute(&mut *tx)
             .await?;
+        ensure!(!cancel.load(Ordering::Relaxed), InputError::Cancelled);
         tx.commit().await?;
         Ok(())
     }

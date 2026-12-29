@@ -5,7 +5,7 @@ use sentrix_analysis::RuleSet;
 use sha2::{Digest, Sha256};
 use std::{
     fs::File,
-    io::{BufReader, Read},
+    io::{BufReader, Read, Seek},
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
     time::Instant,
@@ -60,9 +60,30 @@ pub fn inspect_with_frames(
     rules: &RuleSet,
     visit: impl FnMut(u64, u16, Option<i128>, u32, &[u8]),
 ) -> Result<(Record, String)> {
+    let (r, text, _) = inspect_indexed(path, cancel, rules, visit)?;
+    Ok((r, text))
+}
+pub fn inspect_indexed(
+    path: &Path,
+    cancel: &AtomicBool,
+    rules: &RuleSet,
+    mut visit: impl FnMut(u64, u16, Option<i128>, u32, &[u8]),
+) -> Result<(Record, String, Option<crate::exposure::Snapshot>)> {
+    inspect_decoded(path, cancel, rules, |pos, link, ts, len, b, _| {
+        visit(pos, link, ts, len, b)
+    })
+}
+
+pub fn inspect_decoded(
+    path: &Path,
+    cancel: &AtomicBool,
+    rules: &RuleSet,
+    mut visit: impl FnMut(u64, u16, Option<i128>, u32, &[u8], sentrix_network::frame::Header),
+) -> Result<(Record, String, Option<crate::exposure::Snapshot>)> {
     let start = Instant::now();
+    let mut snapshot;
     ensure!(path.symlink_metadata()?.is_file(), InputError::Path);
-    let file = File::open(path)?;
+    let mut file = File::open(path)?;
     let meta = file.metadata()?;
     ensure!(meta.is_file(), InputError::Path);
     let name = path
@@ -75,7 +96,13 @@ pub fn inspect_with_frames(
         .unwrap_or_default()
         .to_string_lossy()
         .to_ascii_lowercase();
-    let capture = matches!(suffix.as_str(), "pcap" | "pcapng" | "cap");
+    let mut magic = [0; 4];
+    let capture = file.read(&mut magic)? == 4
+        && matches!(
+            u32::from_be_bytes(magic),
+            0xd4c3b2a1 | 0xa1b2c3d4 | 0xa1b23c4d | 0x4d3cb2a1 | 0x0a0d0d0a
+        );
+    file.rewind()?;
     let limit = if capture { 4u64 << 30 } else { 32 << 20 };
     ensure!(meta.len() <= limit, InputError::Limit);
     let mut input = Meter {
@@ -111,7 +138,25 @@ pub fn inspect_with_frames(
         }
     };
     let (category, summary, details, text) = if capture {
-        let a = sentrix_network::analyze_with_frames(&mut input, cancel, visit)?;
+        let mut observations = crate::exposure::Snapshot {
+            format: if magic == [10, 13, 13, 10] {
+                "PCAPNG"
+            } else {
+                "PCAP"
+            }
+            .into(),
+            ..Default::default()
+        };
+        let a = sentrix_network::analyze_with_frames(
+            &mut input,
+            cancel,
+            |pos, link, ts, len, data| {
+                let h = sentrix_network::frame::decode(link, data, None);
+                observations.observe(&h, observations.packets + 1, ts);
+                visit(pos, link, ts, len, data, h)
+            },
+        )?;
+        snapshot = Some(observations);
         std::io::copy(&mut input, &mut std::io::sink())?;
         let wireless = a
             .details
@@ -141,7 +186,34 @@ pub fn inspect_with_frames(
     } else {
         let mut data = vec![];
         input.read_to_end(&mut data)?;
-        let a = sentrix_analysis::analyze_with_rules(&name, &data, cancel, rules)?;
+        snapshot = crate::exposure::document(&data, &suffix, cancel)?;
+        let mut a = sentrix_analysis::analyze_with_rules(&name, &data, cancel, rules)?;
+        if let Some(ref snap) = snapshot {
+            a.summary = snap.summary();
+            if a.category == "Knowledge" {
+                a.category = "Exposure".into()
+            }
+            a.details.insert(0, a.summary.clone());
+            if snap.format == "JSON"
+                && let Ok(rows) = serde_json::from_slice::<serde_json::Value>(&data)
+                && let Some(rows) = rows.as_array()
+            {
+                for row in rows.iter().take(500) {
+                    if let (Some(ip), Some(title)) = (row["ip"].as_str(), row["finding"].as_str())
+                        && snap.assets.contains_key(ip)
+                    {
+                        add(
+                            "Imported",
+                            title.chars().take(256).collect(),
+                            "Informational".into(),
+                            format!("Report · {ip}"),
+                            "Verify against the source report".into(),
+                            None,
+                        );
+                    }
+                }
+            }
+        }
         for f in a.findings {
             add(
                 &a.category,
@@ -168,5 +240,8 @@ pub fn inspect_with_frames(
         findings,
         elapsed_ms: start.elapsed().as_millis() as u64,
     };
-    Ok((r, text))
+    if let Some(s) = &mut snapshot {
+        s.alerts = r.findings.len()
+    }
+    Ok((r, text, snapshot))
 }

@@ -41,8 +41,8 @@ ApplicationWindow {
     property bool floating: false
     property bool floatingLog: false
     property int maximizedPanel: 0
-    property var names: s.vi ? ["Tổng quan", "Hội thoại AI", "Điều phối", "Phân tích mạng", "Wi-Fi", "Mối đe dọa", "Kiểm tra cấu hình", "Điều tra số", "Kho tri thức", "Bằng chứng", "Báo cáo", "Lịch sử", "Cài đặt", "Đồ thị mạng", "Tác vụ"] : ["Overview", "AI workspace", "Agents", "Network analysis", "Wireless", "Threats", "Security audit", "Forensics", "Knowledge", "Evidence", "Reports", "History", "Settings", "Network graph", "Tasks"]
-    readonly property var icons: ["layout-dashboard", "messages-square", "workflow", "activity", "wifi", "shield-alert", "shield-check", "fingerprint", "library", "folder-lock", "file-text", "history", "settings", "network", "list-checks"]
+    property var names: s.vi ? ["Tổng quan", "Hội thoại AI", "Điều phối", "Phân tích mạng", "Wi-Fi", "Mối đe dọa", "Kiểm tra cấu hình", "Điều tra số", "Kho tri thức", "Bằng chứng", "Báo cáo", "Lịch sử", "Cài đặt", "Đồ thị mạng", "Tác vụ", "Network Exposure"] : ["Overview", "AI workspace", "Agents", "Network analysis", "Wireless", "Threats", "Security audit", "Forensics", "Knowledge", "Evidence", "Reports", "History", "Settings", "Network graph", "Tasks", "Network Exposure"]
+    readonly property var icons: ["layout-dashboard", "messages-square", "workflow", "activity", "wifi", "shield-alert", "shield-check", "fingerprint", "library", "folder-lock", "file-text", "history", "settings", "network", "list-checks", "scan-line"]
     readonly property var layouts: ["Default", "AI Workspace", "Network Analyst", "Wireless Analyst", "Security Monitoring", "Forensics", "Custom Layout"]
     property var tabs: [0, 3, 1]
     property var scrolls: ({})
@@ -183,6 +183,7 @@ ApplicationWindow {
         }));
     }
     function patch(obj) {
+        if (obj.showExposure) { go(15); return; }
         if (obj.for_page !== undefined && obj.for_page !== s.page)
             return;
         if (obj.table !== undefined) {
@@ -448,7 +449,7 @@ ApplicationWindow {
                         paths.push(path);
                 }
                 if (paths.length) {
-                    desk.act("drop", JSON.stringify(paths));
+                    desk.act(s.page === 15 ? "preview" : "drop", JSON.stringify(paths));
                     drop.acceptProposedAction();
                 }
             }
@@ -593,6 +594,6 @@ ApplicationWindow {
     }
     Loader {
         active: !!qaDir
-        source: qaDir.endsWith("/qt-stress") ? "LargeQA.qml" : "QA.qml"
+        source: qaDir.includes("/exposure-qa") ? "ExposureQA.qml" : qaDir.endsWith("/qt-stress") ? "LargeQA.qml" : "QA.qml"
     }
 }

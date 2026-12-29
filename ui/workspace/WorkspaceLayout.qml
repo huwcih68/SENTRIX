@@ -8,6 +8,7 @@ import "../pages"
 
 Item {
     id: area
+    property alias exposure: exposurePage
     clip: true
     function trafficMode(value) {
         network.showTraffic(value);
@@ -78,10 +79,15 @@ Item {
                         anchors.fill: parent
                         visible: s.page === 3
                     }
+                    Exposure {
+                        id: exposurePage
+                        anchors.fill: parent
+                        visible: s.page === 15
+                    }
                     Records {
                         id: records
                         anchors.fill: parent
-                        visible: ![1, 3, 12, 13, 14].includes(s.page)
+                        visible: ![1, 3, 12, 13, 14, 15].includes(s.page)
                     }
                     Tasks {
                         anchors.fill: parent
@@ -172,7 +178,13 @@ Item {
         anchors.fill: parent
         title: s.page === 1 ? desk.trv("Hoạt động AI", "Agent activity") : s.page === 3 ? "AI Inspector" : desk.trv("Chi tiết", "Inspector")
         glyph: s.page === 1 ? "workflow" : "panel-right"
+        ExposureInspector {
+            anchors.fill: parent
+            visible: s.page === 15
+            page: exposurePage
+        }
         Inspector {
+            visible: s.page !== 15
             anchors.fill: parent
         }
     }

@@ -1,6 +1,11 @@
 import QtQuick
 
 QtObject {
+    property var exposure: ({})
+    property bool example: false
+    property bool synthetic: false
+    property var preview: []
+    property real progress: 0
     property bool capture_record: false
     property string billing: "0"
     readonly property var route: agent_meta[role] || agent_meta[""] || ({})

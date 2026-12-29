@@ -8,6 +8,21 @@ import "../charts"
 
 Rectangle {
     id: graph
+    property var exposureGraph: null
+    signal inspectRow(var row)
+    function saveSvg() {
+        const b = bounds
+        let svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + [b.x,b.y,b.width,b.height].join(" ") + '"><rect width="100%" height="100%" x="'+b.x+'" y="'+b.y+'" fill="'+th.surface+'"/>'
+        for (const edge of edges) {
+            let a = point(nodes.findIndex(v=>v.ip===edge[0][0])), z = point(nodes.findIndex(v=>v.ip===edge[0][1]))
+            svg += '<line x1="'+a[0]+'" y1="'+a[1]+'" x2="'+z[0]+'" y2="'+z[1]+'" stroke="'+th.accent+'"/>'
+        }
+        nodes.forEach((v,i)=>{
+            const p=point(i), label=String(v.label||v.ip).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+            svg+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="12" fill="'+th.accent+'"/><text text-anchor="middle" x="'+p[0]+'" y="'+(p[1]+31)+'" fill="'+th.ink+'" font-size="11">'+label+'</text>'
+        })
+        desk.act("svg",svg+'</svg>')
+    }
     function selectMode(i) {
         mode.currentIndex = i;
     }
@@ -15,12 +30,17 @@ Rectangle {
     radius: th.space.panel
     color: th.base
     border.color: th.line
-    readonly property bool relational: mode.currentIndex >= 10 && mode.currentIndex <= 13
+    readonly property bool relational: !!exposureGraph || mode.currentIndex >= 10 && mode.currentIndex <= 13
     readonly property bool diagram: mode.currentIndex === 0 || relational
     property var folded: []
     readonly property bool small: view.height < 260
     property bool neighborhood: false
     property var extra: {
+        if (exposureGraph) {
+            const shown = exposureGraph.nodes.filter(v=>!v.parentId || !folded.includes(v.parentId))
+            const keys = new Set(shown.map(n=>n.ip))
+            return {nodes: shown, edges: exposureGraph.edges.filter(e=>e[0].every(k=>keys.has(k)))}
+        }
         let nodes = [], edges = [], known = new Set();
         function add(k, label, fields) {
             if (!known.has(k) && nodes.length < 48) {
@@ -180,6 +200,7 @@ Rectangle {
         let n = nodes[i], p = point(i);
         selected = [n.ip];
         desk.node = n;
+        if(exposureGraph) inspectRow(n.row)
         s.panel = true;
         if (desk.width < 1000)
             desk.floating = true;
@@ -194,6 +215,7 @@ Rectangle {
             Layout.fillWidth: true
             ComboBoxControl {
                 id: mode
+                visible: !graph.exposureGraph
                 onCurrentIndexChanged: graph.reset()
                 Layout.preferredWidth: Math.min(204, graph.width * 0.35)
                 model: ["Network topology", "Conversations", "Endpoints", "Protocols", "Traffic timeline", "Bandwidth · B/s", "Packet rate · pps", "DNS queries", "TCP timeline", "Review timeline", "Agent assignments", "Task lineage", "Evidence links", "Finding chronology", "Wireless channels"]
@@ -229,6 +251,12 @@ Rectangle {
                 glyph: "refresh-cw"
                 tip: desk.trv("Đặt lại bố cục", "Reset layout")
                 onClicked: graph.reset()
+            }
+            GlassButton {
+                text: "SVG"
+                visible: graph.diagram && graph.width > 500
+                enabled: graph.nodes.length > 0
+                onClicked: graph.saveSvg()
             }
             IconButton {
                 glyph: "download"
@@ -365,6 +393,7 @@ Rectangle {
                                     if (!graph.selected.length)
                                         graph.neighborhood = false;
                                     desk.node = graph.nodes.find(n => n.ip === graph.selected[graph.selected.length-1]) || {};
+                                    if(graph.exposureGraph) graph.inspectRow(modelData.row)
                                     s.panel = true;
                                     if (desk.width < 1000)
                                         desk.floating = true;

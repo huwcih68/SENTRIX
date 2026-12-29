@@ -1,0 +1,21 @@
+{
+  "pcap/arp_traffic.pcap": 16,
+  "pcap/dns_queries.pcap": 40,
+  "pcap/http_traffic.pcap": 40,
+  "pcap/icmp_traffic.pcap": 16,
+  "pcap/ipv6_traffic.pcap": 16,
+  "pcap/mixed_protocols.pcap": 1000,
+  "pcap/normal_traffic.pcap": 1000,
+  "pcap/tcp_traffic.pcap": 40,
+  "pcap/tls_traffic.pcap": 40,
+  "pcap/udp_traffic.pcap": 40,
+  "pcapng/ipv4_ipv6.pcapng": 16,
+  "pcapng/mixed_protocols.pcapng": 1000,
+  "pcapng/multiple_interfaces.pcapng": 1000,
+  "pcapng/network_session.pcapng": 40,
+  "pcapng/normal_traffic.pcapng": 1000,
+  "wireless/channel_activity.pcapng": 16,
+  "wireless/radiotap_sample.pcap": 16,
+  "wireless/wifi_beacon.pcap": 16,
+  "wireless/wifi_metadata.pcapng": 16
+}
