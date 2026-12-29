@@ -3,6 +3,7 @@ name = "sentrix-core"
 version = "0.1.0"
 edition = "2024"
 publish = false
+autobenches = false
 
 [dependencies]
 quick-xml = "0.43"
@@ -22,10 +23,3 @@ sentrix-analysis = {path="../sentrix-analysis"}
 sentrix-network = {path="../sentrix-network"}
 sentrix-llm = {path="../sentrix-llm"}
 tempfile = "3"
-
-[[bench]]
-name = "exposure"
-harness = false
-
-
-

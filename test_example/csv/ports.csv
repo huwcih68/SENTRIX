@@ -1,3 +1,0 @@
-ip,port,protocol,state
-10.42.0.1,443,tcp,open
-10.42.0.1,53,udp,open|filtered

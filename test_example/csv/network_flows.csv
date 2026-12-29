@@ -1,2 +1,0 @@
-src_ip,dest_ip,src_port,dest_port,proto,packets
-10.42.0.1,10.42.0.2,40000,443,TCP,5

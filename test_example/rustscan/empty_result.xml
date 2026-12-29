@@ -1,4 +1,0 @@
-<?xml version="1.0"?>
-<nmaprun scanner="rustscan" start="1767225600">
-<scaninfo protocol="tcp" services="443"/>
-<runstats><finished time="1767225600" exit="success"/><hosts up="0" down="0" total="0"/></runstats></nmaprun>

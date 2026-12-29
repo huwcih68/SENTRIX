@@ -1,3 +1,0 @@
-#separator \x09
-#fields	ts	id.orig_h	id.orig_p	id.resp_h	id.resp_p	proto	service
-1767225600.1	10.42.0.1	40000	10.42.0.2	443	tcp	ssl

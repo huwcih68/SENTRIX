@@ -1,9 +1,0 @@
-{
-  "encryption": "ssl",
-  "endpoints": 2,
-  "file": "nmap/services.xml",
-  "port": 443,
-  "product": "Example",
-  "service": "http",
-  "version": "1.0"
-}
